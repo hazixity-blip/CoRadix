@@ -1,0 +1,6 @@
+{
+  "firestore": { "rules": "firestore.rules" },
+  "functions": [
+    { "source": "functions", "codebase": "classroom", "ignore": ["node_modules", ".git", "*.log"] }
+  ]
+}

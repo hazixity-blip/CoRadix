@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>Live Classroom — CoRadix Academy</title>
+<link rel="icon" type="image/jpeg" href="Favicon.jpeg" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1c1c1e; --muted:#6b7280; --border:#e5e7eb; --blue:#0057ff; --blue-light:#e8efff; --bg-soft:#f5f7fa; --card:#fff; --accent:#8b5cf6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { font-family:'Inter',sans-serif; background:var(--bg-soft); color:var(--ink); display:flex; flex-direction:column; min-height:100vh; }
+  header { background:var(--card); border-bottom:1px solid var(--border); padding:.7rem 1.1rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex:0 0 auto; }
+  header h2 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.15rem; }
+  #clsMeta { font-size:.76rem; color:var(--muted); margin-top:.1rem; }
+  #logoutBtn { background:none; border:1px solid var(--border); border-radius:6px; padding:.45rem .9rem; font-size:.8rem; font-weight:600; cursor:pointer; color:var(--ink); font-family:inherit; }
+  .chip { display:inline-block; font-size:.68rem; font-weight:700; padding:.12rem .55rem; border-radius:999px; margin-left:.4rem; vertical-align:middle; }
+  .chip-live { background:#fef2f2; color:#b91c1c; }
+  .chip-web { background:var(--blue-light); color:var(--blue); }
+  .chip-ok { background:#f0fdf4; color:#166534; }
+  .chip-inst { background:var(--blue-light); color:var(--blue); margin-left:.3rem; }
+  :root[data-theme="dark"] .chip-live { background:#40181b; color:#fca5a5; }
+  :root[data-theme="dark"] .chip-ok { background:#0f3d24; color:#86efac; }
+
+  .gate { margin:auto; text-align:center; padding:2rem 1.2rem; max-width:420px; }
+  .gate h3 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.3rem; margin-bottom:.5rem; }
+  .gate p { color:var(--muted); font-size:.9rem; line-height:1.55; margin-bottom:1rem; }
+  .gate a { color:var(--blue); font-weight:600; text-decoration:none; }
+
+  button.action { background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; border:none; border-radius:10px; padding:.65rem 1.2rem; font-weight:700; font-size:.88rem; cursor:pointer; font-family:inherit; }
+  button.action:disabled { opacity:.55; cursor:not-allowed; }
+  button.ghost { background:var(--card); color:var(--ink); border:1px solid var(--border); border-radius:10px; padding:.5rem .9rem; font-weight:600; font-size:.8rem; cursor:pointer; font-family:inherit; }
+  button.ghost.on { border-color:var(--blue); color:var(--blue); background:var(--blue-light); }
+  button.danger { color:#b91c1c; }
+
+  #room { display:none; flex:1 1 auto; min-height:0; flex-direction:column; padding:.8rem; gap:.7rem; }
+  #ctl { display:none; flex-wrap:wrap; gap:.5rem; align-items:center; background:var(--card); border:1px solid var(--border); border-radius:12px; padding:.6rem .8rem; }
+  #ctl .hint { font-size:.72rem; color:var(--muted); margin-left:auto; }
+  .layout { flex:1 1 auto; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 350px; gap:.8rem; }
+  .stage { background:#0b0d1a; border-radius:12px; overflow:hidden; position:relative; min-height:280px; }
+  #videoBox { position:absolute; inset:0; }
+  #videoMsg { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.8rem; color:#cfd4ee; text-align:center; padding:1rem; font-size:.9rem; }
+  .side { background:var(--card); border:1px solid var(--border); border-radius:12px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+  .tabs { display:flex; border-bottom:1px solid var(--border); flex:0 0 auto; }
+  .tabs button { flex:1; background:none; border:none; padding:.75rem .4rem; font-family:inherit; font-size:.84rem; font-weight:700; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+  .tabs button.on { color:var(--blue); border-bottom-color:var(--blue); }
+  .pane { display:none; flex:1 1 auto; min-height:0; flex-direction:column; }
+  .pane.on { display:flex; }
+  .list { flex:1 1 auto; overflow-y:auto; padding:.7rem .8rem; display:flex; flex-direction:column; gap:.55rem; }
+  .empty { color:var(--muted); font-size:.82rem; text-align:center; padding:1.2rem .5rem; }
+  .msg { font-size:.85rem; line-height:1.45; word-break:break-word; position:relative; padding-right:1.4rem; }
+  .msg .who { font-weight:700; font-size:.78rem; }
+  .msg .who.inst { color:var(--blue); }
+  .msg .txt { white-space:pre-wrap; }
+  .msg .del { position:absolute; top:0; right:0; background:none; border:none; cursor:pointer; color:var(--muted); font-size:.8rem; }
+  .q { border:1px solid var(--border); border-radius:10px; padding:.55rem .7rem; font-size:.85rem; line-height:1.45; word-break:break-word; }
+  .q.done { opacity:.6; }
+  .q .who { font-weight:700; font-size:.78rem; }
+  .q .acts { margin-top:.4rem; display:flex; gap:.4rem; align-items:center; }
+  .q .acts button { background:none; border:1px solid var(--border); border-radius:8px; padding:.2rem .6rem; font-size:.72rem; font-weight:600; cursor:pointer; color:var(--ink); font-family:inherit; }
+  .composer { flex:0 0 auto; border-top:1px solid var(--border); padding:.6rem; display:flex; gap:.4rem; align-items:flex-end; }
+  .composer textarea { flex:1; resize:none; height:2.6rem; max-height:6rem; border:1.5px solid var(--border); border-radius:10px; padding:.55rem .7rem; font-family:inherit; font-size:.85rem; background:var(--card); color:var(--ink); outline:none; }
+  .composer textarea:focus { border-color:var(--blue); }
+  .composer textarea:disabled { opacity:.6; }
+  .lockbar { display:none; background:#fffbeb; color:#92400e; font-size:.76rem; font-weight:600; padding:.45rem .8rem; border-bottom:1px solid var(--border); }
+  :root[data-theme="dark"] .lockbar { background:#3d3010; color:#fcd34d; }
+
+  @media (max-width: 860px) {
+    #room { padding:.5rem; }
+    .layout { grid-template-columns:1fr; grid-template-rows:auto minmax(380px,1fr); overflow-y:auto; }
+    .stage { height:56vw; min-height:220px; }
+  }
+</style>
+<link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h2><span id="clsTitle">Live Class</span><span id="liveChip"></span></h2>
+      <div id="clsMeta"></div>
+    </div>
+    <button id="logoutBtn" type="button">← Leave class</button>
+  </header>
+
+  <div id="gate" class="gate"><p>Loading…</p></div>
+
+  <div id="room">
+    <div id="ctl">
+      <button class="ghost" id="btnLock" type="button">💬 Lock chat</button>
+      <button class="ghost danger" id="btnEnd" type="button">⏹ End class</button>
+      <span class="hint">Mute students, share your screen and admit people inside Google Meet.</span>
+    </div>
+    <div class="layout">
+      <div class="stage">
+        <div id="videoMsg"><div style="font-size:2.4rem;">🎥</div><div id="videoMsgText" style="max-width:340px;line-height:1.5;">The class video runs in Google Meet. Chat and questions stay here in the app.</div><button class="action" id="btnJoin" type="button">Open Google Meet</button><div id="meetNote" style="font-size:.74rem;opacity:.75;max-width:340px;line-height:1.5;">Sign in to Google in the new tab, then ask to join. The instructor will let you in.</div></div>
+      </div>
+      <aside class="side">
+        <div class="tabs">
+          <button id="tabChat" class="on" type="button">💬 Chat</button>
+          <button id="tabQa" type="button">❓ Ask a Question</button>
+        </div>
+        <div class="lockbar" id="lockBar">🔒 Chat is paused by the instructor. You can still ask questions.</div>
+        <div class="pane on" id="paneChat">
+          <div class="list" id="chatList"><div class="empty">No messages yet.</div></div>
+          <div class="composer">
+            <textarea id="chatInput" maxlength="500" placeholder="Message everyone…"></textarea>
+            <button class="action" id="chatSend" type="button">Send</button>
+          </div>
+        </div>
+        <div class="pane" id="paneQa">
+          <div class="list" id="qaList"><div class="empty">No questions yet.</div></div>
+          <div class="composer">
+            <textarea id="qaInput" maxlength="500" placeholder="Type your question for the instructor…"></textarea>
+            <button class="action" id="qaSend" type="button">Ask</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-functions-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="theme.js"></script>
+  <script>
+  (function () {
+    const OPEN_BEFORE_MS = 10 * 60 * 1000, GRACE_AFTER_MS = 30 * 60 * 1000;
+    const fns = firebase.app().functions('asia-south2');
+    const $ = id => document.getElementById(id);
+    const sessionId = new URLSearchParams(location.search).get('id');
+
+    // Only these few things are kept in memory — no email, phone or profile fields.
+    let uid = null, isInstructor = false, myName = '';
+    let session = null, sessRef = null, started = false;
+    let backHref = 'dashboard.html';
+
+    $('logoutBtn').onclick = () => { location.href = backHref; };
+
+    function gate(title, text, linkText) {
+      $('room').style.display = 'none';
+      const g = $('gate'); g.style.display = 'block'; g.textContent = '';
+      const h = document.createElement('h3'); h.textContent = title;
+      const p = document.createElement('p'); p.textContent = text || '';
+      g.append(h, p);
+      if (linkText) { const a = document.createElement('a'); a.href = backHref; a.textContent = linkText; g.appendChild(a); }
+      return g;
+    }
+    const fmt = ms => new Date(ms).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+    auth.onAuthStateChanged(async user => {
+      if (!user) { location.href = 'login.html'; return; }
+      if (started) return; started = true;
+      uid = user.uid;
+      if (!sessionId) { gate('No class selected', 'Open a class from your dashboard.', '← Back to dashboard'); return; }
+      try {
+        const a = await db.collection('admins').doc(uid).get();
+        isInstructor = a.exists;
+        if (isInstructor) { backHref = 'admin.html'; myName = String((a.data() || {}).name || 'Instructor').slice(0, 40); }
+        else {
+          const s = await db.collection('students').doc(uid).get();
+          if (!s.exists) { gate('No student record', 'Please contact the academy.', '← Back'); return; }
+          myName = String(s.data().name || 'Student').slice(0, 60);   // only the display name is kept
+        }
+        sessRef = db.collection('sessions').doc(sessionId);
+        const first = await sessRef.get();   // security rules decide whether this is allowed
+        if (!first.exists) { gate('Class not found', 'This class may have been removed.', '← Back'); return; }
+        session = first.data();
+        watchSession();
+        decide();
+        setInterval(decide, 5000);
+      } catch (e) {
+        gate('No access', 'This class is only for students enrolled in it.', '← Back');
+      }
+    });
+
+    /* ---------- when may this person enter? ---------- */
+    let roomShown = false;
+    function decide() {
+      if (!session) return;
+      const now = Date.now(), st = session.startTime.toMillis(), en = session.endTime.toMillis();
+      if (session.status === 'ended' || (!isInstructor && now > en + GRACE_AFTER_MS)) {
+        
+        gate('This class has ended', 'Thanks for joining. You can find more on your dashboard.', '← Back');
+        roomShown = false; return;
+      }
+      if (!isInstructor && now < st - OPEN_BEFORE_MS) {
+        const mins = Math.ceil((st - OPEN_BEFORE_MS - now) / 60000);
+        gate(session.title || 'Class', 'Starts ' + fmt(st) + '. The classroom opens 10 minutes before — about ' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min') + ' from now.', '← Back');
+        roomShown = false; return;
+      }
+      if (!roomShown) { roomShown = true; showRoom(); }
+    }
+
+    function showRoom() {
+      $('gate').style.display = 'none';
+      $('room').style.display = 'flex';
+      $('ctl').style.display = isInstructor ? 'flex' : 'none';
+      if (!showRoom.wired) { showRoom.wired = true; wireUi(); watchMessages(); watchQuestions(); }
+      renderSession();
+    }
+
+    /* ---------- live session document (title, chat lock, mode, status) ---------- */
+    let lastMode = null;
+    function watchSession() {
+      sessRef.onSnapshot(snap => {
+        if (!snap.exists) { gate('Class removed', 'This class was deleted.', '← Back'); return; }
+        const prev = session; session = snap.data();
+        if (roomShown) renderSession();
+        decide();
+      }, () => {});
+    }
+    function renderSession() {
+      $('clsTitle').textContent = session.title || 'Live Classroom';
+      $('clsMeta').textContent = (session.batchName || '1-on-1 class') + ' · ' + fmt(session.startTime.toMillis()) + ' – ' + new Date(session.endTime.toMillis()).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+      document.title = (session.title || 'Live Classroom') + ' — CoRadix';
+      $('liveChip').innerHTML = '';
+      if (session.status === 'live') { const l = document.createElement('span'); l.className = 'chip chip-live'; l.textContent = '● LIVE'; $('liveChip').appendChild(l); }
+      const locked = !!session.chatLocked;
+      $('lockBar').style.display = (locked && !isInstructor) ? 'block' : 'none';
+      $('chatInput').disabled = $('chatSend').disabled = (locked && !isInstructor);
+      $('chatInput').placeholder = (locked && !isInstructor) ? 'Chat is paused by the instructor' : 'Message everyone…';
+      $('btnLock').textContent = locked ? '🔓 Unlock chat' : '💬 Lock chat';
+      $('btnLock').classList.toggle('on', locked);
+    }
+
+    /* ---------- Google Meet (link is fetched securely at class time) ---------- */
+    async function openMeet() {
+      const btn = $('btnJoin'); btn.disabled = true;
+      const w = window.open('', '_blank');           // open the tab right away so pop-up blockers allow it
+      try {
+        const r = (await fns.httpsCallable('getMeetLink')({ sessionId })).data;
+        if (w) w.location.href = r.meetLink;
+        else { $('meetNote').innerHTML = ''; const a = document.createElement('a'); a.href = r.meetLink; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#9db4ff'; a.textContent = 'Tap here to open Google Meet'; $('meetNote').appendChild(a); }
+      } catch (e) {
+        if (w) w.close();
+        $('videoMsgText').textContent = (e && e.message) ? e.message : 'Could not open Google Meet. Please try again.';
+      }
+      btn.disabled = false;
+    }
+
+    /* ---------- chat + Q&A ---------- */
+    function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+    function who(d) { const w = el('div', 'who' + (d.role === 'instructor' ? ' inst' : ''), d.senderName || 'Student'); if (d.role === 'instructor') w.appendChild(el('span', 'chip chip-inst', 'Instructor')); return w; }
+
+    function watchMessages() {
+      sessRef.collection('messages').orderBy('createdAt').limitToLast(200).onSnapshot(snap => {
+        const list = $('chatList'), nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+        list.textContent = '';
+        if (snap.empty) list.appendChild(el('div', 'empty', 'No messages yet.'));
+        snap.forEach(doc => {
+          const d = doc.data(), m = el('div', 'msg');
+          m.append(who(d), el('div', 'txt', d.text || ''));
+          if (isInstructor) { const x = el('button', 'del', '✕'); x.title = 'Delete message'; x.onclick = () => doc.ref.delete().catch(() => alert('Could not delete that message.')); m.appendChild(x); }
+          list.appendChild(m);
+        });
+        if (nearBottom) list.scrollTop = list.scrollHeight;
+      }, () => {});
+    }
+    function watchQuestions() {
+      sessRef.collection('questions').orderBy('createdAt').limitToLast(200).onSnapshot(snap => {
+        const list = $('qaList'); list.textContent = '';
+        const rows = []; snap.forEach(d => rows.push(d));
+        rows.sort((a, b) => (a.data().answered ? 1 : 0) - (b.data().answered ? 1 : 0));   // open questions first
+        if (!rows.length) list.appendChild(el('div', 'empty', 'No questions yet. Be the first to ask!'));
+        rows.forEach(doc => {
+          const d = doc.data(), q = el('div', 'q' + (d.answered ? ' done' : ''));
+          q.append(who(d), el('div', 'txt', d.text || ''));
+          const acts = el('div', 'acts');
+          if (d.answered) acts.appendChild(el('span', 'chip chip-ok', '✓ Answered'));
+          if (isInstructor) {
+            const b = el('button', '', d.answered ? 'Undo' : 'Mark answered'); b.onclick = () => doc.ref.update({ answered: !d.answered }).catch(() => {}); acts.appendChild(b);
+            const x = el('button', '', 'Delete'); x.onclick = () => doc.ref.delete().catch(() => {}); acts.appendChild(x);
+          }
+          if (acts.childNodes.length) q.appendChild(acts);
+          list.appendChild(q);
+        });
+      }, () => {});
+    }
+    async function post(coll, inputId, extra) {
+      const inp = $(inputId), text = inp.value.trim();
+      if (!text) return;
+      inp.value = '';
+      try {
+        await sessRef.collection(coll).add(Object.assign({
+          senderId: uid, senderName: myName, role: isInstructor ? 'instructor' : 'student',
+          text: text.slice(0, 500), createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, extra || {}));
+      } catch (e) { inp.value = text; alert(coll === 'messages' ? 'Message not sent — chat may be paused.' : 'Question not sent. Please try again.'); }
+    }
+
+    /* ---------- wiring ---------- */
+    function wireUi() {
+      $('btnJoin').onclick = openMeet;
+      $('tabChat').onclick = () => tab('chat'); $('tabQa').onclick = () => tab('qa');
+      function tab(k) {
+        $('tabChat').classList.toggle('on', k === 'chat'); $('tabQa').classList.toggle('on', k === 'qa');
+        $('paneChat').classList.toggle('on', k === 'chat'); $('paneQa').classList.toggle('on', k === 'qa');
+      }
+      $('chatSend').onclick = () => post('messages', 'chatInput');
+      $('qaSend').onclick = () => post('questions', 'qaInput', { answered: false });
+      [['chatInput', 'chatSend'], ['qaInput', 'qaSend']].forEach(([i, s]) => $(i).addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $(s).click(); } }));
+
+      if (!isInstructor) return;
+      $('btnLock').onclick = () => sessRef.update({ chatLocked: !session.chatLocked }).catch(() => alert('Could not change chat lock.'));
+      $('btnEnd').onclick = async () => {
+        if (!confirm('Mark this class as ended? Students will no longer be able to open it. (Close the Google Meet call yourself.)')) return;
+        $('btnEnd').disabled = true;
+        try { await fns.httpsCallable('endClassSession')({ sessionId }); } catch (e) { alert((e && e.message) || 'Could not end the class.'); $('btnEnd').disabled = false; }
+      };
+    }
+  })();
+  </script>
+</body>
+</html>

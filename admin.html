@@ -140,7 +140,23 @@
 
       <div class="panel">
         <h3>📅 Class Slots</h3>
-        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.8rem;">Add the times you are free. Students pick a slot, then you confirm it here with the subject and Google Meet link.</p>
+        <div id="liveAdmin" style="padding-bottom:1rem;margin-bottom:1.2rem;border-bottom:1px solid var(--border);">
+          <h4 class="entries-title" style="margin-top:0;">🎥 Live Class for a whole batch</h4>
+          <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.8rem;">Pick a batch and time. The Google Meet link is created automatically. Students open the class from their dashboard, with chat and questions inside the app.</p>
+          <div class="row2">
+            <div><label>Title</label><input id="lcTitle" placeholder="e.g. Chemistry — Chapter 4"></div>
+            <div><label>Batch</label><select id="lcBatch"><option value="">Loading batches…</option></select></div>
+          </div>
+          <div class="row3">
+            <div><label>Date</label><input type="date" id="lcDate"></div>
+            <div><label>From</label><input type="time" id="lcStart"></div>
+            <div><label>To</label><input type="time" id="lcEnd"></div>
+          </div>
+          <button class="action" id="lcBtn" onclick="createLiveClass()" style="margin-top:0.8rem;">Create Live Class</button>
+          <div id="lcMsg" class="status-msg"></div>
+          <div id="lcList" style="margin-top:0.8rem;"></div>
+        </div>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.8rem;">Add the times you are free. Students pick a slot, then you confirm it here with the subject. The Meet link is created automatically.</p>
         <div class="row3">
           <div><label>Date</label><input type="date" id="slDate"></div>
           <div><label>From</label><input type="time" id="slStart"></div>
@@ -152,7 +168,7 @@
           <strong id="cfTitle"></strong>
           <div class="row2" style="margin-top:0.6rem;">
             <div><label>Subject</label><input id="cfSubject" placeholder="e.g. Chemistry"></div>
-            <div><label>Google Meet link</label><input id="cfLink" placeholder="https://meet.google.com/..."></div>
+            <div><label>Google Meet link</label><input id="cfLink" placeholder="Leave empty — created automatically"></div>
           </div>
           <button class="action" onclick="saveConfirm()">Save</button>
           <button class="action ghost" onclick="closeConfirm()">Cancel</button>
@@ -1447,10 +1463,17 @@ function openConfirm(s) {
 function closeConfirm() { cfSlot = null; $s('cfBox').style.display = 'none'; }
 async function saveConfirm() {
   if (!cfSlot) return;
-  const subject = $s('cfSubject').value.trim(), link = $s('cfLink').value.trim();
+  const subject = $s('cfSubject').value.trim();
+  let link = $s('cfLink').value.trim();
   if (!subject) { showMsg('slMsg', 'Please enter the subject.', false); return; }
-  if (!/^https?:\/\//i.test(link)) { showMsg('slMsg', 'The Meet link must start with https://', false); return; }
+  if (link && !/^https?:\/\//i.test(link)) { showMsg('slMsg', 'A pasted link must start with https:// (or leave it empty).', false); return; }
   try {
+    if (!link) {
+      showMsg('slMsg', 'Creating the Meet link…', true);
+      const st = new Date(cfSlot.date + 'T' + cfSlot.start).getTime(), en = new Date(cfSlot.date + 'T' + cfSlot.end).getTime();
+      const r = await firebase.app().functions('asia-south2').httpsCallable('createMeetLink')({ title: subject + ' — ' + (cfSlot.bookedByName || 'class'), startTime: st, endTime: en });
+      link = r.data.meetLink;
+    }
     const b = db.batch();
     b.update(db.collection('availability').doc(cfSlot.id), { status: 'confirmed', subject, meetLink: link });
     b.update(db.collection('students').doc(cfSlot.bookedBy).collection('sessions').doc(cfSlot.sessionId), { status: 'confirmed', subject, meetLink: link });
@@ -1631,6 +1654,67 @@ function renderAdminProgress() {
   const sel = document.getElementById('adProgSubj');
   if (sel) sel.onchange = () => { const f = sc.filter(v => !sel.value || v.subject === sel.value); document.getElementById('adProgChart').innerHTML = f.length ? chartA(f) : ''; };
 }
+</script>
+<script>
+/* ===== Live classes for a batch: create / list / delete ===== */
+const lcFns = () => firebase.app().functions('asia-south2');
+async function lcInit() {
+  try {
+    const snap = await db.collection('students').get();
+    const batches = [...new Set(snap.docs.map(d => (d.data().batchName || '').trim()).filter(Boolean))].sort();
+    const sel = document.getElementById('lcBatch');
+    sel.innerHTML = batches.length ? '<option value="">Choose a batch…</option>' : '<option value="">No batches yet</option>';
+    batches.forEach(b => { const o = document.createElement('option'); o.value = b; o.textContent = b; sel.appendChild(o); });
+  } catch (e) {}
+  lcLoad();
+}
+async function lcLoad() {
+  const box = document.getElementById('lcList');
+  try {
+    const snap = await db.collection('sessions').orderBy('startTime', 'desc').limit(15).get();
+    box.textContent = '';
+    if (snap.empty) { box.innerHTML = '<div style="font-size:0.8rem;color:var(--muted);">No live classes yet.</div>'; return; }
+    snap.forEach(doc => {
+      const d = doc.data(), st = d.startTime.toDate(), en = d.endTime.toDate();
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;padding:0.55rem 0;border-top:1px solid var(--border);font-size:0.82rem;';
+      const info = document.createElement('div');
+      const t = document.createElement('strong'); t.textContent = d.title;
+      const sub = document.createElement('div'); sub.style.cssText = 'color:var(--muted);font-size:0.75rem;';
+      sub.textContent = d.batchName + ' · ' + st.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) + ' – ' + en.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) + ' · ' + d.status;
+      info.append(t, sub);
+      const acts = document.createElement('div'); acts.style.cssText = 'display:flex;gap:0.4rem;';
+      if (d.status !== 'ended') {
+        const a = document.createElement('a'); a.href = 'classroom.html?id=' + doc.id; a.className = 'mini'; a.style.textDecoration = 'none'; a.textContent = '🎥 Open class'; acts.appendChild(a);
+      }
+      const del = document.createElement('button'); del.type = 'button'; del.className = 'mini danger'; del.textContent = 'Delete';
+      del.onclick = async () => {
+        if (!confirm('Delete "' + d.title + '" with its chat and questions?')) return;
+        del.disabled = true;
+        try { await lcFns().httpsCallable('deleteClassSession')({ sessionId: doc.id }); lcLoad(); }
+        catch (e) { del.disabled = false; showMsg('lcMsg', 'Error: ' + (e.message || e), false); }
+      };
+      acts.appendChild(del);
+      row.append(info, acts); box.appendChild(row);
+    });
+  } catch (e) { box.textContent = 'Could not load live classes: ' + (e.message || e); }
+}
+async function createLiveClass() {
+  const g = id => document.getElementById(id).value;
+  const title = g('lcTitle').trim(), batchName = g('lcBatch'), date = g('lcDate'), start = g('lcStart'), end = g('lcEnd');
+  if (!title || !batchName || !date || !start || !end) { showMsg('lcMsg', 'Fill in the title, batch, date, From and To.', false); return; }
+  const startTime = new Date(date + 'T' + start).getTime(), endTime = new Date(date + 'T' + end).getTime();
+  if (!(endTime > startTime)) { showMsg('lcMsg', 'The end time must be after the start time.', false); return; }
+  const btn = document.getElementById('lcBtn'); btn.disabled = true; btn.textContent = 'Creating Meet link…';
+  try {
+    await lcFns().httpsCallable('createClassSession')({ title, batchName, startTime, endTime });
+    showMsg('lcMsg', 'Live class created. Students in "' + batchName + '" will see Join Class 10 minutes before the start.', true);
+    document.getElementById('lcTitle').value = '';
+    await lcLoad();
+  } catch (e) { showMsg('lcMsg', 'Error: ' + (e.message || e), false); }
+  btn.disabled = false; btn.textContent = 'Create Live Class';
+}
+auth.onAuthStateChanged(u => { if (u) setTimeout(lcInit, 1800); });
 </script>
 </body>
 </html>

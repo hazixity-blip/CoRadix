@@ -1,5 +1,5 @@
 // Bump this number whenever you change cached files, so students get the update.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'coradix-' + VERSION;
 const SCOPE = self.registration.scope;
 
