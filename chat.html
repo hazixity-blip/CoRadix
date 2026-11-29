@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>Chats — CoRadix Academy</title>
+<link rel="icon" type="image/jpeg" href="Favicon.jpeg" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1c1c1e; --muted:#6b7280; --border:#e5e7eb; --blue:#0057ff; --blue-light:#e8efff; --bg-soft:#f5f7fa; --card:#fff; --accent:#8b5cf6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { font-family:'Inter',sans-serif; background:var(--bg-soft); color:var(--ink); display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
+  header { padding:.7rem 1.1rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex:0 0 auto; }
+  header h2 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.2rem; }
+  #logoutBtn { background:none; border:1px solid var(--border); border-radius:6px; padding:.45rem .9rem; font-size:.8rem; font-weight:600; cursor:pointer; color:var(--ink); font-family:inherit; }
+  button { font-family:inherit; }
+  button.action { background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; border:none; border-radius:10px; padding:.6rem 1.1rem; font-weight:700; font-size:.86rem; cursor:pointer; }
+  button.action:disabled { opacity:.55; cursor:not-allowed; }
+  button.ghost { background:var(--card); color:var(--ink); border:1px solid var(--border); border-radius:10px; padding:.45rem .8rem; font-weight:600; font-size:.78rem; cursor:pointer; }
+  button.ghost.on { border-color:var(--blue); color:var(--blue); background:var(--blue-light); }
+  button.danger { color:#b91c1c; }
+
+  .gate { margin:auto; text-align:center; padding:2rem 1.2rem; max-width:420px; }
+  .gate h3 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.3rem; margin-bottom:.5rem; }
+  .gate p { color:var(--muted); font-size:.9rem; line-height:1.55; }
+
+  #app { display:none; flex:1 1 auto; min-height:0; grid-template-columns:340px minmax(0,1fr); }
+  #sidebar { border-right:1px solid var(--border); background:var(--card); display:flex; flex-direction:column; min-height:0; }
+  .sbTop { padding:.7rem; display:flex; flex-direction:column; gap:.5rem; border-bottom:1px solid var(--border); }
+  .sbTop input { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; }
+  .sbRow { display:flex; gap:.4rem; flex-wrap:wrap; }
+  #chatList { flex:1 1 auto; overflow-y:auto; }
+  .chatItem { display:flex; gap:.7rem; padding:.7rem .8rem; cursor:pointer; border-bottom:1px solid var(--border); align-items:center; }
+  .chatItem:hover { background:var(--bg-soft); }
+  .chatItem.on { background:var(--blue-light); }
+  .av { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; flex:0 0 auto; font-size:1rem; }
+  .ciMain { flex:1; min-width:0; }
+  .ciTop { display:flex; justify-content:space-between; gap:.4rem; align-items:baseline; }
+  .ciTitle { font-weight:700; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ciTime { font-size:.68rem; color:var(--muted); flex:0 0 auto; }
+  .ciBot { display:flex; justify-content:space-between; gap:.4rem; align-items:center; }
+  .ciLast { font-size:.78rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--blue); flex:0 0 auto; }
+  .empty { color:var(--muted); font-size:.82rem; text-align:center; padding:1.4rem .8rem; line-height:1.5; }
+
+  #convo { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  #convoEmpty { margin:auto; color:var(--muted); text-align:center; padding:1rem; font-size:.9rem; }
+  #convoBox { display:none; flex:1 1 auto; flex-direction:column; min-height:0; }
+  .cHead { padding:.6rem .8rem; display:flex; align-items:center; gap:.7rem; border-bottom:1px solid var(--border); background:var(--card); }
+  .cHead .grow { flex:1; min-width:0; }
+  #cTitle { font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cSub { font-size:.73rem; color:var(--muted); }
+  #btnBack { display:none; background:none; border:none; font-size:1.3rem; cursor:pointer; color:var(--ink); padding:0 .2rem; }
+  #msgs { flex:1 1 auto; overflow-y:auto; padding:.8rem; display:flex; flex-direction:column; gap:.3rem; }
+  .row { display:flex; }
+  .row.mine { justify-content:flex-end; }
+  .bub { max-width:min(78%,520px); padding:.45rem .7rem; border-radius:14px; font-size:.88rem; line-height:1.42; word-break:break-word; position:relative; background:var(--card); border:1px solid var(--border); }
+  .row.mine .bub { background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; border-color:transparent; }
+  .bub .who { font-size:.72rem; font-weight:700; color:var(--blue); margin-bottom:.1rem; }
+  .bub .tag { font-size:.62rem; font-weight:700; background:var(--blue-light); color:var(--blue); border-radius:999px; padding:.05rem .4rem; margin-left:.3rem; }
+  .bub .t { white-space:pre-wrap; }
+  .bub .tm { font-size:.62rem; opacity:.65; text-align:right; margin-top:.1rem; }
+  .bub .del { background:none; border:none; cursor:pointer; color:inherit; opacity:.55; font-size:.7rem; margin-left:.4rem; }
+  .dateSep { align-self:center; font-size:.7rem; color:var(--muted); background:var(--card); border:1px solid var(--border); border-radius:999px; padding:.1rem .7rem; margin:.5rem 0; }
+  .roBar { display:none; background:#fffbeb; color:#92400e; font-size:.78rem; font-weight:600; padding:.55rem .8rem; border-top:1px solid var(--border); text-align:center; }
+  :root[data-theme="dark"] .roBar { background:#3d3010; color:#fcd34d; }
+  .composer { flex:0 0 auto; border-top:1px solid var(--border); padding:.6rem; display:flex; gap:.4rem; align-items:flex-end; background:var(--card); }
+  .composer textarea { flex:1; resize:none; height:2.6rem; max-height:7rem; border:1.5px solid var(--border); border-radius:12px; padding:.6rem .8rem; font-family:inherit; font-size:.88rem; outline:none; }
+  .composer textarea:focus { border-color:var(--blue); }
+
+  .ov { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:50; padding:.8rem; }
+  .modal { background:var(--card); border-radius:14px; width:min(520px,100%); max-height:92vh; display:flex; flex-direction:column; padding:1rem; gap:.6rem; }
+  .modal h3 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.2rem; }
+  .modal label { font-size:.78rem; font-weight:700; }
+  .modal input[type=text], .modal select { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; }
+  .mlist { overflow-y:auto; border:1px solid var(--border); border-radius:10px; max-height:36vh; min-height:90px; }
+  .mrow { display:flex; gap:.6rem; align-items:center; padding:.45rem .7rem; border-bottom:1px solid var(--border); font-size:.84rem; cursor:pointer; }
+  .mrow small { color:var(--muted); display:block; font-size:.72rem; }
+  .mrow input { width:auto; }
+  .mbtns { display:flex; gap:.5rem; justify-content:flex-end; flex-wrap:wrap; }
+  .chk { display:flex; gap:.5rem; align-items:center; font-size:.84rem; font-weight:600; }
+  .chk input { width:auto; }
+
+  @media (max-width: 760px) {
+    #app { grid-template-columns:1fr; }
+    #convo { display:none; }
+    #app.showConvo #sidebar { display:none; }
+    #app.showConvo #convo { display:flex; }
+    #btnBack { display:inline-block; }
+  }
+</style>
+<link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+  <header>
+    <h2>💬 Chats</h2>
+    <button id="logoutBtn" type="button">← Back</button>
+  </header>
+
+  <div id="gate" class="gate"><p>Loading…</p></div>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sbTop">
+        <input id="search" type="text" placeholder="Search chats" />
+        <div class="sbRow" id="filters">
+          <button class="ghost on" data-f="all" type="button">All</button>
+          <button class="ghost" data-f="room" type="button">Rooms</button>
+          <button class="ghost" data-f="dm" type="button">Private</button>
+        </div>
+        <div class="sbRow" id="adminBtns" style="display:none;">
+          <button class="ghost" id="btnNewRoom" type="button">＋ New room</button>
+          <button class="ghost" id="btnNewDm" type="button">＋ Private chat</button>
+        </div>
+      </div>
+      <div id="chatList"></div>
+    </aside>
+
+    <section id="convo">
+      <div id="convoEmpty">Select a chat to start messaging.</div>
+      <div id="convoBox">
+        <div class="cHead">
+          <button id="btnBack" type="button" title="Back to chats">←</button>
+          <div class="av" id="cAv"></div>
+          <div class="grow"><div id="cTitle"></div><div id="cSub"></div></div>
+          <button class="ghost" id="btnRoomSettings" type="button" style="display:none;">⚙ Room settings</button>
+        </div>
+        <div id="msgs"></div>
+        <div class="roBar" id="roBar">🔒 Only the instructor can send messages in this room.</div>
+        <div class="composer" id="composer">
+          <textarea id="msgInput" maxlength="1000" placeholder="Type a message…"></textarea>
+          <button class="action" id="btnSend" type="button">Send</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="theme.js"></script>
+  <script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+    const TS = () => firebase.firestore.FieldValue.serverTimestamp();
+    const tsMs = t => (t && t.toMillis) ? t.toMillis() : 0;
+
+    let uid = null, isAdmin = false, myName = '', started = false, backHref = 'dashboard.html';
+    const rooms = new Map(), dms = new Map();
+    let pendingDm = null, studentsCache = null;
+    let current = null, unsubMsgs = null, filter = 'all', query = '';
+
+    $('logoutBtn').onclick = () => { location.href = backHref; };
+
+    function gate(title, text) {
+      $('app').style.display = 'none';
+      const g = $('gate'); g.style.display = 'block'; g.textContent = '';
+      g.append(el('h3', '', title), el('p', '', text || ''));
+    }
+
+    /* ---------- "seen" markers (kept only in this browser) ---------- */
+    const seenKey = () => 'crxChatSeen:' + uid;
+    function seenMap() { try { return JSON.parse(localStorage.getItem(seenKey()) || '{}'); } catch (e) { return {}; } }
+    function markSeen(key, ms) {
+      const m = seenMap(); m[key] = Math.max(m[key] || 0, ms || Date.now());
+      try { localStorage.setItem(seenKey(), JSON.stringify(m)); } catch (e) {}
+    }
+
+    /* ---------- helpers ---------- */
+    const COLORS = ['#3366ff', '#8b5cf6', '#0ea5e9', '#16a34a', '#d97706', '#db2777', '#0d9488', '#7c3aed'];
+    function colorFor(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+    function avatar(node, title, isRoom) { node.textContent = isRoom ? '👥' : (String(title || '?').trim().charAt(0).toUpperCase() || '?'); node.style.background = colorFor(title); }
+    function dayLabel(ms) {
+      const d = new Date(ms), t = new Date(), y = new Date(Date.now() - 86400000);
+      if (d.toDateString() === t.toDateString()) return 'Today';
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    const hhmm = ms => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    function listTime(ms) {
+      if (!ms) return '';
+      const d = new Date(ms);
+      return d.toDateString() === new Date().toDateString() ? hhmm(ms) : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    }
+
+    /* ---------- start ---------- */
+    auth.onAuthStateChanged(async user => {
+      if (!user) { location.href = 'login.html'; return; }
+      if (started) return; started = true;
+      uid = user.uid;
+      try {
+        const a = await db.collection('admins').doc(uid).get();
+        isAdmin = a.exists;
+        if (isAdmin) { backHref = 'admin.html'; myName = String((a.data() || {}).name || 'Instructor').slice(0, 40); }
+        else {
+          const s = await db.collection('students').doc(uid).get();
+          if (!s.exists) { gate('No student record', 'Please contact the academy.'); return; }
+          myName = String(s.data().name || 'Student').slice(0, 60);
+        }
+      } catch (e) { gate('Could not load', 'Please go back and try again.'); return; }
+
+      $('gate').style.display = 'none';
+      $('app').style.display = 'grid';
+      $('adminBtns').style.display = isAdmin ? 'flex' : 'none';
+      wireUi();
+      watchLists();
+      renderList();
+    });
+
+    function watchLists() {
+      const roomQ = isAdmin ? db.collection('rooms') : db.collection('rooms').where('memberIds', 'array-contains', uid);
+      roomQ.onSnapshot(snap => {
+        rooms.clear(); snap.forEach(d => rooms.set(d.id, d.data()));
+        if (current && current.type === 'room' && !rooms.has(current.id)) closeChat();
+        renderList(); if (current) renderHead();
+      }, () => {});
+      if (isAdmin) {
+        db.collection('dms').onSnapshot(snap => { dms.clear(); snap.forEach(d => dms.set(d.id, d.data())); renderList(); }, () => {});
+      } else {
+        db.collection('dms').doc(uid).onSnapshot(d => { dms.clear(); if (d.exists) dms.set(uid, d.data()); renderList(); }, () => {});
+      }
+    }
+
+    /* ---------- chat list ---------- */
+    function items() {
+      const out = [];
+      rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
+      if (isAdmin) {
+        dms.forEach((d, id) => out.push({ key: 'dm:' + id, type: 'dm', id, title: d.studentName || 'Student', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
+        if (pendingDm && !dms.has(pendingDm.id)) out.push({ key: 'dm:' + pendingDm.id, type: 'dm', id: pendingDm.id, title: pendingDm.name, last: '', lastMs: Date.now(), lastSender: uid });
+      } else {
+        const d = dms.get(uid) || {};
+        out.push({ key: 'dm:' + uid, type: 'dm', id: uid, title: 'Instructor (private)', last: d.lastText || 'Message the instructor privately', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '', pinned: true });
+      }
+      return out;
+    }
+
+    function renderList() {
+      const box = $('chatList'); box.textContent = '';
+      const seen = seenMap(), q = query.trim().toLowerCase();
+      let list = items().filter(it => (filter === 'all' || it.type === filter) && (!q || it.title.toLowerCase().includes(q)));
+      list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.lastMs - a.lastMs);
+      if (!list.length) {
+        box.appendChild(el('div', 'empty', isAdmin ? 'No chats yet. Create a room or start a private chat with a student.' : 'You are not in any rooms yet. Your instructor will add you.'));
+        return;
+      }
+      list.forEach(it => {
+        const row = el('div', 'chatItem' + (current && current.key === it.key ? ' on' : ''));
+        const av = el('div', 'av'); avatar(av, it.title, it.type === 'room');
+        const main = el('div', 'ciMain');
+        const top = el('div', 'ciTop'); top.append(el('div', 'ciTitle', it.title), el('div', 'ciTime', listTime(it.lastMs)));
+        const bot = el('div', 'ciBot');
+        const prefix = it.last && it.lastSender === uid ? 'You: ' : '';
+        bot.appendChild(el('div', 'ciLast', it.last ? prefix + it.last : (it.type === 'room' ? 'No messages yet' : 'No messages yet')));
+        const unread = it.lastMs && it.lastMs > (seen[it.key] || 0) && it.lastSender !== uid && !(current && current.key === it.key);
+        if (unread) bot.appendChild(el('div', 'dot'));
+        main.append(top, bot); row.append(av, main);
+        row.onclick = () => openChat(it);
+        box.appendChild(row);
+      });
+    }
+
+    /* ---------- open / close a chat ---------- */
+    const colRef = () => current.type === 'room'
+      ? db.collection('rooms').doc(current.id).collection('messages')
+      : db.collection('dms').doc(current.id).collection('messages');
+
+    function openChat(it) {
+      if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
+      current = { key: it.key, type: it.type, id: it.id, title: it.title };
+      $('app').classList.add('showConvo');
+      $('convoEmpty').style.display = 'none'; $('convoBox').style.display = 'flex';
+      $('msgs').textContent = '';
+      renderHead();
+      unsubMsgs = colRef().orderBy('createdAt').limitToLast(300).onSnapshot(snap => renderMsgs(snap), () => {
+        $('msgs').textContent = ''; $('msgs').appendChild(el('div', 'empty', 'Could not load messages.'));
+      });
+      markSeen(it.key, Date.now()); renderList();
+      $('msgInput').focus();
+    }
+    function closeChat() {
+      if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
+      current = null;
+      $('app').classList.remove('showConvo');
+      $('convoBox').style.display = 'none'; $('convoEmpty').style.display = 'block';
+      renderList();
+    }
+
+    function canPost() {
+      if (!current) return false;
+      if (current.type === 'dm' || isAdmin) return true;
+      const r = rooms.get(current.id); return !!(r && r.studentsCanPost === true);
+    }
+    function renderHead() {
+      let title = current.title, sub = '';
+      if (current.type === 'room') {
+        const r = rooms.get(current.id) || {};
+        title = r.name || 'Room'; current.title = title;
+        const n = (r.memberIds || []).length;
+        sub = n + ' member' + (n === 1 ? '' : 's') + (r.studentsCanPost === true ? '' : ' · only the instructor can message');
+      } else {
+        sub = isAdmin ? 'Private chat — only you and this student' : 'Private chat — only you and the instructor';
+      }
+      $('cTitle').textContent = title; $('cSub').textContent = sub;
+      avatar($('cAv'), title, current.type === 'room');
+      $('btnRoomSettings').style.display = (isAdmin && current.type === 'room') ? 'inline-block' : 'none';
+      const ok = canPost();
+      $('composer').style.display = ok ? 'flex' : 'none';
+      $('roBar').style.display = ok ? 'none' : 'block';
+    }
+
+    function renderMsgs(snap) {
+      const box = $('msgs');
+      const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || !box.childNodes.length;
+      box.textContent = '';
+      if (snap.empty) { box.appendChild(el('div', 'empty', 'No messages yet. Say hello 👋')); return; }
+      let lastDay = '', lastMs = 0;
+      snap.forEach(doc => {
+        const d = doc.data({ serverTimestamps: 'estimate' }), ms = tsMs(d.createdAt) || Date.now();
+        lastMs = Math.max(lastMs, ms);
+        const day = dayLabel(ms);
+        if (day !== lastDay) { box.appendChild(el('div', 'dateSep', day)); lastDay = day; }
+        const mine = d.senderId === uid, row = el('div', 'row' + (mine ? ' mine' : '')), b = el('div', 'bub');
+        if (!mine && (current.type === 'room' || d.role === 'instructor')) {
+          const w = el('div', 'who', d.senderName || 'Student');
+          if (d.role === 'instructor') w.appendChild(el('span', 'tag', 'Instructor'));
+          b.appendChild(w);
+        }
+        b.appendChild(el('div', 't', d.text || ''));
+        const tm = el('div', 'tm', hhmm(ms));
+        if (isAdmin) { const x = el('button', 'del', '✕'); x.title = 'Delete message'; x.onclick = () => { if (confirm('Delete this message for everyone?')) doc.ref.delete().catch(() => alert('Could not delete that message.')); }; tm.appendChild(x); }
+        b.appendChild(tm); row.appendChild(b); box.appendChild(row);
+      });
+      if (near) box.scrollTop = box.scrollHeight;
+      if (current) { markSeen(current.key, lastMs); renderList(); }
+    }
+
+    /* ---------- sending ---------- */
+    async function send() {
+      if (!current || !canPost()) return;
+      const inp = $('msgInput'), text = inp.value.trim();
+      if (!text) return;
+      inp.value = ''; $('btnSend').disabled = true;
+      const cur = current;
+      try {
+        await colRef().add({ senderId: uid, senderName: myName, role: isAdmin ? 'instructor' : 'student', text: text.slice(0, 1000), createdAt: TS() });
+      } catch (e) { inp.value = text; $('btnSend').disabled = false; alert('Message not sent. You may no longer be allowed to message here.'); return; }
+      $('btnSend').disabled = false;
+      const preview = text.replace(/\s+/g, ' ').slice(0, 80);
+      try {
+        if (cur.type === 'room') {
+          await db.collection('rooms').doc(cur.id).update({ lastMessageAt: TS(), lastText: preview, lastSenderId: uid });
+        } else {
+          const name = isAdmin ? ((dms.get(cur.id) || {}).studentName || (pendingDm && pendingDm.id === cur.id ? pendingDm.name : cur.title)) : myName;
+          await db.collection('dms').doc(cur.id).set({ studentName: name, lastMessageAt: TS(), lastText: preview, lastSenderId: uid }, { merge: true });
+          if (pendingDm && pendingDm.id === cur.id) pendingDm = null;
+        }
+      } catch (e) { /* the message itself was sent; only the list preview failed */ }
+    }
+
+    /* ---------- admin: students, rooms, private chats ---------- */
+    async function loadStudents() {
+      if (studentsCache) return studentsCache;
+      const snap = await db.collection('students').get();
+      studentsCache = [];
+      snap.forEach(d => { const x = d.data() || {}; studentsCache.push({ id: d.id, name: String(x.name || '(no name)'), studentId: String(x.studentId || ''), batch: String(x.batchName || '') }); });
+      studentsCache.sort((a, b) => a.name.localeCompare(b.name));
+      return studentsCache;
+    }
+    function overlay() {
+      const ov = el('div', 'ov'), m = el('div', 'modal'); ov.appendChild(m);
+      ov.addEventListener('mousedown', e => { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov); return { ov, m };
+    }
+
+    async function pickStudentForDm() {
+      let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
+      const { ov, m } = overlay();
+      const s = el('input'); s.type = 'text'; s.placeholder = 'Search students';
+      const list = el('div', 'mlist');
+      function draw() {
+        list.textContent = ''; const q = s.value.trim().toLowerCase();
+        const rows = all.filter(x => !q || (x.name + ' ' + x.studentId + ' ' + x.batch).toLowerCase().includes(q));
+        if (!rows.length) list.appendChild(el('div', 'empty', 'No students found.'));
+        rows.forEach(x => {
+          const r = el('div', 'mrow'); const t = el('div', '', x.name); t.appendChild(el('small', '', [x.studentId, x.batch].filter(Boolean).join(' · ')));
+          r.appendChild(t);
+          r.onclick = () => {
+            ov.remove();
+            if (!dms.has(x.id)) pendingDm = { id: x.id, name: x.name };
+            openChat({ key: 'dm:' + x.id, type: 'dm', id: x.id, title: x.name });
+          };
+          list.appendChild(r);
+        });
+      }
+      s.oninput = draw; draw();
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const btns = el('div', 'mbtns'); btns.appendChild(cancel);
+      m.append(el('h3', '', 'Start a private chat'), s, list, btns);
+      s.focus();
+    }
+
+    async function roomEditor(roomId) {
+      let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
+      const existing = roomId ? rooms.get(roomId) : null;
+      const selected = new Set(existing ? (existing.memberIds || []) : []);
+      const { ov, m } = overlay();
+      const name = el('input'); name.type = 'text'; name.maxLength = 60; name.placeholder = 'e.g. Batch A – Class 10'; name.value = existing ? (existing.name || '') : '';
+      const canPostBox = el('input'); canPostBox.type = 'checkbox'; canPostBox.checked = existing ? existing.studentsCanPost === true : true;
+      const canPostLbl = el('label', 'chk'); canPostLbl.append(canPostBox, document.createTextNode('Students can send messages in this room'));
+      const batches = [...new Set(all.map(x => x.batch).filter(Boolean))].sort();
+      const batchSel = el('select'); batchSel.appendChild(new Option('Add a whole batch…', ''));
+      batches.forEach(b => batchSel.appendChild(new Option(b, b)));
+      const search = el('input'); search.type = 'text'; search.placeholder = 'Search students';
+      const count = el('div', '', ''); count.style.cssText = 'font-size:.76rem;color:var(--muted);';
+      const list = el('div', 'mlist');
+      function draw() {
+        list.textContent = ''; const q = search.value.trim().toLowerCase();
+        const rows = all.filter(x => !q || (x.name + ' ' + x.studentId + ' ' + x.batch).toLowerCase().includes(q));
+        if (!rows.length) list.appendChild(el('div', 'empty', 'No students found.'));
+        rows.forEach(x => {
+          const r = el('label', 'mrow'); const c = el('input'); c.type = 'checkbox'; c.checked = selected.has(x.id);
+          c.onchange = () => { c.checked ? selected.add(x.id) : selected.delete(x.id); count.textContent = selected.size + ' selected'; };
+          const t = el('div', '', x.name); t.appendChild(el('small', '', [x.studentId, x.batch].filter(Boolean).join(' · ')));
+          r.append(c, t); list.appendChild(r);
+        });
+        count.textContent = selected.size + ' selected';
+      }
+      search.oninput = draw;
+      batchSel.onchange = () => { if (!batchSel.value) return; all.filter(x => x.batch === batchSel.value).forEach(x => selected.add(x.id)); batchSel.value = ''; draw(); };
+      const save = el('button', 'action', existing ? 'Save changes' : 'Create room');
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const btns = el('div', 'mbtns');
+      if (existing) {
+        const del = el('button', 'ghost danger', 'Delete room'); btns.appendChild(del);
+        del.onclick = async () => {
+          if (!confirm('Delete "' + (existing.name || 'this room') + '" and all its messages? This cannot be undone.')) return;
+          del.disabled = true;
+          try {
+            const col = db.collection('rooms').doc(roomId).collection('messages');
+            for (;;) { const s = await col.limit(400).get(); if (s.empty) break; const b = db.batch(); s.forEach(d => b.delete(d.ref)); await b.commit(); }
+            await db.collection('rooms').doc(roomId).delete();
+            ov.remove();
+          } catch (e) { del.disabled = false; alert('Could not delete the room. Please try again.'); }
+        };
+      }
+      btns.append(cancel, save);
+      save.onclick = async () => {
+        const nm = name.value.trim();
+        if (!nm) { alert('Please give the room a name.'); name.focus(); return; }
+        const ids = [...selected], names = {}; ids.forEach(id => { const x = all.find(y => y.id === id); if (x) names[id] = x.name; });
+        const data = { name: nm.slice(0, 60), studentsCanPost: canPostBox.checked, memberIds: ids, memberNames: names };
+        save.disabled = true;
+        try {
+          if (existing) await db.collection('rooms').doc(roomId).update(data);
+          else {
+            const ref = await db.collection('rooms').add(Object.assign({ createdAt: TS(), lastText: '', lastSenderId: '' }, data));
+            ov.remove(); openChat({ key: 'room:' + ref.id, type: 'room', id: ref.id, title: data.name }); return;
+          }
+          ov.remove();
+        } catch (e) { save.disabled = false; alert('Could not save the room. Please try again.'); }
+      };
+      m.append(el('h3', '', existing ? 'Room settings' : 'New room'), el('label', '', 'Room name'), name, canPostLbl, el('label', '', 'Members'), batchSel, search, list, count, btns);
+      draw(); name.focus();
+    }
+
+    /* ---------- wiring ---------- */
+    function wireUi() {
+      $('btnSend').onclick = send;
+      $('msgInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      $('btnBack').onclick = closeChat;
+      $('search').oninput = e => { query = e.target.value; renderList(); };
+      $('filters').querySelectorAll('button').forEach(b => b.onclick = () => {
+        filter = b.dataset.f; $('filters').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderList();
+      });
+      $('btnNewRoom').onclick = () => roomEditor(null);
+      $('btnNewDm').onclick = pickStudentForDm;
+      $('btnRoomSettings').onclick = () => { if (current && current.type === 'room') roomEditor(current.id); };
+    }
+  })();
+  </script>
+</body>
+</html>

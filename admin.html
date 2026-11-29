@@ -77,7 +77,10 @@
   <div id="appRoot" style="display:none;">
     <header>
       <h2>CoRadix Admin</h2>
-      <button id="logoutBtn">Log Out</button>
+      <div style="display:flex;gap:0.5rem;align-items:center;">
+        <a href="chat.html" style="text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:0.45rem 0.9rem;font-size:0.8rem;font-weight:600;color:var(--blue);background:var(--card,#fff);">💬 Chats</a>
+        <button id="logoutBtn">Log Out</button>
+      </div>
     </header>
     <main>
 
@@ -161,6 +164,17 @@
           <div><label>Date</label><input type="date" id="slDate"></div>
           <div><label>From</label><input type="time" id="slStart"></div>
           <div><label>To</label><input type="time" id="slEnd"></div>
+        </div>
+        <div style="margin:0.6rem 0;">
+          <label>Who can join this slot?</label>
+          <div style="display:flex;flex-direction:column;gap:0.3rem;font-size:0.85rem;padding:0.3rem 0;">
+            <label style="display:flex;align-items:center;gap:0.4rem;font-weight:400;"><input type="radio" name="slWho" value="any" checked onchange="slWhoChange()" style="width:auto;margin:0;"> Anyone &mdash; the first student to request gets it (1-on-1)</label>
+            <label style="display:flex;align-items:center;gap:0.4rem;font-weight:400;"><input type="radio" name="slWho" value="pick" onchange="slWhoChange()" style="width:auto;margin:0;"> Only students I choose &mdash; all of them can join this class</label>
+          </div>
+          <div id="slPickRow" style="display:none;align-items:center;gap:0.6rem;flex-wrap:wrap;">
+            <button type="button" class="action ghost" onclick="chooseSlotStudents()" style="margin:0;">Choose students&hellip;</button>
+            <span id="slPickInfo" style="font-size:0.8rem;color:var(--muted);">No students chosen yet</span>
+          </div>
         </div>
         <button class="action" onclick="addSlot()">Add Slot</button>
         <div id="slMsg" class="status-msg"></div>
@@ -1395,12 +1409,84 @@ const $s = id => document.getElementById(id);
 let adWeek = null, slotCache = [], cfSlot = null;
 const isoA = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const monA = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+let slotPick = new Map();   // uid -> name, for the slot being created
+let allStudentsCache = null;
+async function loadAllStudents() {
+  if (allStudentsCache) return allStudentsCache;
+  const snap = await db.collection('students').get();
+  allStudentsCache = snap.docs.map(d => { const x = d.data() || {}; return { id: d.id, name: String(x.name || '(no name)'), sid: String(x.studentId || ''), batch: String(x.batchName || '') }; })
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return allStudentsCache;
+}
+// Pop-up to tick students. Resolves with a Map(uid -> name), or null if cancelled.
+async function studentPicker(title, initial) {
+  const all = await loadAllStudents();
+  return new Promise(resolve => {
+    const sel = new Map(initial || []);
+    const mk = (tag, css, text) => { const x = document.createElement(tag); if (css) x.style.cssText = css; if (text != null) x.textContent = text; return x; };
+    const ov = mk('div', 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:.8rem;');
+    const m = mk('div', 'background:var(--card,#fff);color:var(--ink);border-radius:14px;width:min(520px,100%);max-height:92vh;display:flex;flex-direction:column;padding:1rem;gap:.6rem;');
+    const finish = v => { ov.remove(); resolve(v); };
+    const batches = [...new Set(all.map(x => x.batch).filter(Boolean))].sort();
+    const bsel = document.createElement('select'); bsel.appendChild(new Option('Add a whole batch…', ''));
+    batches.forEach(b => bsel.appendChild(new Option(b, b)));
+    const q = document.createElement('input'); q.placeholder = 'Search students';
+    const list = mk('div', 'overflow-y:auto;border:1px solid var(--border);border-radius:10px;max-height:38vh;min-height:90px;');
+    const count = mk('div', 'font-size:.78rem;color:var(--muted);');
+    function draw() {
+      list.textContent = ''; const t = q.value.trim().toLowerCase();
+      const rows = all.filter(x => !t || (x.name + ' ' + x.sid + ' ' + x.batch).toLowerCase().includes(t));
+      if (!rows.length) list.appendChild(mk('div', 'padding:.8rem;font-size:.82rem;color:var(--muted);', 'No students found.'));
+      rows.forEach(x => {
+        const r = mk('label', 'display:flex;gap:.6rem;align-items:center;padding:.45rem .7rem;border-bottom:1px solid var(--border);font-size:.84rem;font-weight:400;cursor:pointer;');
+        const c = document.createElement('input'); c.type = 'checkbox'; c.style.cssText = 'width:auto;margin:0;'; c.checked = sel.has(x.id);
+        c.onchange = () => { c.checked ? sel.set(x.id, x.name) : sel.delete(x.id); count.textContent = sel.size + ' selected'; };
+        const t2 = mk('div', '', x.name); t2.appendChild(mk('div', 'font-size:.72rem;color:var(--muted);', [x.sid, x.batch].filter(Boolean).join(' · ')));
+        r.append(c, t2); list.appendChild(r);
+      });
+      count.textContent = sel.size + ' selected';
+    }
+    q.oninput = draw;
+    bsel.onchange = () => { if (!bsel.value) return; all.filter(x => x.batch === bsel.value).forEach(x => sel.set(x.id, x.name)); bsel.value = ''; draw(); };
+    const done = mk('button', '', 'Done'); done.className = 'action'; done.type = 'button'; done.onclick = () => finish(sel);
+    const cancel = mk('button', '', 'Cancel'); cancel.className = 'action ghost'; cancel.type = 'button'; cancel.onclick = () => finish(null);
+    const btns = mk('div', 'display:flex;gap:.5rem;justify-content:flex-end;'); btns.append(cancel, done);
+    m.append(mk('strong', 'font-size:1rem;', title), bsel, q, list, count, btns);
+    ov.appendChild(m); ov.addEventListener('mousedown', e => { if (e.target === ov) finish(null); });
+    document.body.appendChild(ov); draw();
+  });
+}
+function slWhoChange() {
+  const pick = document.querySelector('input[name="slWho"]:checked').value === 'pick';
+  $s('slPickRow').style.display = pick ? 'flex' : 'none';
+}
+function slPickInfoRefresh() {
+  $s('slPickInfo').textContent = slotPick.size ? slotPick.size + ' student' + (slotPick.size === 1 ? '' : 's') + ' chosen: ' + [...slotPick.values()].slice(0, 4).join(', ') + (slotPick.size > 4 ? '…' : '') : 'No students chosen yet';
+}
+async function chooseSlotStudents() {
+  try { const r = await studentPicker('Who can join this slot?', slotPick); if (r) { slotPick = r; slPickInfoRefresh(); } }
+  catch (e) { showMsg('slMsg', 'Could not load students: ' + friendlyError(e), false); }
+}
+const gJoined = s => Array.isArray(s.joinedIds) ? s.joinedIds : [];
+function slotView(s) {
+  if (s.group) {
+    const n = gJoined(s).length;
+    if (s.status === 'cancelled') return { title: 'Cancelled', sub: 'group class', color: '#dc2626' };
+    if (s.status === 'confirmed') return { title: s.subject || 'Group class', sub: n + ' joined', color: '#16a34a' };
+    return { title: 'Group', sub: n + ' joined', color: n ? '#d97706' : '#9ca3af' };
+  }
+  return { title: s.status === 'open' ? 'Open' : (s.bookedByName || 'Student'), sub: s.subject || '', color: s.status === 'confirmed' ? '#16a34a' : s.status === 'requested' ? '#d97706' : '#9ca3af' };
+}
 async function addSlot() {
   const date = $s('slDate').value, start = $s('slStart').value, end = $s('slEnd').value;
   if (!date || !start || !end) { showMsg('slMsg', 'Pick a date, From and To.', false); return; }
   if (end <= start) { showMsg('slMsg', 'The end time must be after the start time.', false); return; }
   try {
-    await db.collection('availability').add({ date, start, end, bookedBy: null, bookedByName: '', sessionId: '', status: 'open' });
+    const group = document.querySelector('input[name="slWho"]:checked').value === 'pick';
+    if (group && !slotPick.size) { showMsg('slMsg', 'Choose at least one student for this slot.', false); return; }
+    await db.collection('availability').add(group
+      ? { date, start, end, group: true, bookedBy: '__group__', bookedByName: 'Group class', sessionId: '', status: 'open', allowedIds: [...slotPick.keys()], allowedNames: Object.fromEntries(slotPick), joinedIds: [] }
+      : { date, start, end, bookedBy: null, bookedByName: '', sessionId: '', status: 'open' });
     showMsg('slMsg', 'Slot added.', true);
     await loadSlots();
   } catch (e) { showMsg('slMsg', 'Error: ' + friendlyError(e), false); }
@@ -1427,15 +1513,43 @@ function renderWeek() {
   nav.append(lab, btns); box.appendChild(nav);
   const evs = slotCache.filter(s => s.date >= isoA(adWeek) && s.date <= isoA(end)).map(s => ({
     date: s.date, start: s.start, end: s.end,
-    title: s.status === 'open' ? 'Open' : (s.bookedByName || 'Student'), sub: s.subject || '',
-    color: s.status === 'confirmed' ? '#16a34a' : s.status === 'requested' ? '#d97706' : '#9ca3af',
+    ...slotView(s),
     go: () => (s.status === 'confirmed' && /^https?:\/\//i.test(s.meetLink || '')) ? window.open(s.meetLink, '_blank', 'noopener') : showAct(s),
     menu: () => showAct(s)
   }));
   weekGrid(box, adWeek, evs, isoA(new Date()), isoA);
   box.insertAdjacentHTML('beforeend', '<div class="wg-leg">Tap a green class to open Google Meet. Tap ⋯ on any block for more options.</div>' + '<div class="wg-leg"><u style="background:#16a34a"></u>Confirmed<u style="background:#d97706"></u>Waiting<u style="background:#9ca3af"></u>Open</div>');
 }
+function showGroupAct(s) {
+  const box = $s('slAct'); box.textContent = '';
+  const card = document.createElement('div'); card.style.cssText = 'background:var(--bg-soft);border:1.5px solid var(--blue);border-radius:8px;padding:0.8rem 1rem;';
+  const joined = new Set(gJoined(s)), names = s.allowedNames || {}, ids = Array.isArray(s.allowedIds) ? s.allowedIds : [];
+  const t = document.createElement('strong'); t.textContent = `${s.date} · ${s.start}–${s.end} · Group class${s.subject ? ' · ' + s.subject : ''} (${s.status === 'open' && joined.size ? 'waiting' : s.status})`;
+  const who = document.createElement('div'); who.style.cssText = 'font-size:0.8rem;color:var(--muted);margin-top:0.4rem;line-height:1.6;';
+  who.textContent = joined.size + ' of ' + ids.length + ' joined — ' + (ids.map(id => (joined.has(id) ? '✓ ' : '○ ') + (names[id] || 'Student')).join('  ·  ') || 'no students');
+  const act = document.createElement('div'); act.className = 'entry-actions'; act.style.cssText = 'margin-top:0.6rem;flex-wrap:wrap;';
+  const mini = (x, fn, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini ' + (cls || ''); b.textContent = x; b.onclick = fn; act.appendChild(b); };
+  if (s.status === 'confirmed' && /^https?:\/\//i.test(s.meetLink || '')) { const a = document.createElement('a'); a.className = 'mini'; a.style.textDecoration = 'none'; a.href = s.meetLink; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🎥 Join'; act.appendChild(a); }
+  if (s.status !== 'cancelled') mini(s.status === 'confirmed' ? (s.meetLink ? 'Edit link' : 'Add link') : 'Confirm class', () => openConfirm(s));
+  if (s.status !== 'cancelled') mini('Edit students', () => editGroupStudents(s));
+  if (s.status !== 'cancelled') mini('Edit time', () => openFm('edit', s));
+  if (s.status !== 'cancelled') mini('Cancel class', () => openFm('cancel', s), 'danger');
+  mini('Delete', async () => { if (confirm('Delete this group slot?')) { await db.collection('availability').doc(s.id).delete(); box.textContent = ''; loadSlots(); } }, 'danger');
+  mini('Close', () => { box.textContent = ''; });
+  card.append(t, who, act); box.appendChild(card);
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+async function editGroupStudents(s) {
+  try {
+    const initial = new Map((Array.isArray(s.allowedIds) ? s.allowedIds : []).map(id => [id, (s.allowedNames || {})[id] || 'Student']));
+    const r = await studentPicker('Who can join this class?', initial);
+    if (!r) return;
+    await db.collection('availability').doc(s.id).update({ allowedIds: [...r.keys()], allowedNames: Object.fromEntries(r), joinedIds: gJoined(s).filter(id => r.has(id)) });
+    $s('slAct').textContent = ''; showMsg('slMsg', 'Students updated.', true); loadSlots();
+  } catch (e) { showMsg('slMsg', 'Error: ' + friendlyError(e), false); }
+}
 function showAct(s) {
+  if (s.group) return showGroupAct(s);
   const box = $s('slAct'); box.textContent = '';
   const card = document.createElement('div'); card.style.cssText = 'background:var(--bg-soft);border:1.5px solid var(--blue);border-radius:8px;padding:0.8rem 1rem;';
   const t = document.createElement('strong'); t.textContent = `${s.date} · ${s.start}–${s.end} · ` + (s.status === 'open' ? 'Open slot' : `${s.bookedByName || ''}${s.subject ? ' · ' + s.subject : ''} (${s.status})`);
@@ -1476,7 +1590,7 @@ async function saveConfirm() {
     }
     const b = db.batch();
     b.update(db.collection('availability').doc(cfSlot.id), { status: 'confirmed', subject, meetLink: link });
-    b.update(db.collection('students').doc(cfSlot.bookedBy).collection('sessions').doc(cfSlot.sessionId), { status: 'confirmed', subject, meetLink: link });
+    if (!cfSlot.group) b.update(db.collection('students').doc(cfSlot.bookedBy).collection('sessions').doc(cfSlot.sessionId), { status: 'confirmed', subject, meetLink: link });
     await b.commit(); closeConfirm(); showMsg('slMsg', 'Saved.', true); loadSlots();
   } catch (e) { showMsg('slMsg', 'Error: ' + friendlyError(e), false); }
 }
@@ -1498,7 +1612,7 @@ function openFm(mode, s) {
   $s('fmTitle').textContent = (mode === 'cancel' ? 'Cancel class: ' : 'Edit time: ') + `${s.date} · ${s.start}–${s.end}` + (s.bookedByName ? ' · ' + s.bookedByName : '');
   $s('fmTimes').style.display = mode === 'edit' ? '' : 'none';
   $s('fmDate').value = s.date; $s('fmStart').value = s.start; $s('fmEnd').value = s.end;
-  const needReason = mode === 'cancel' || !!s.bookedBy;
+  const needReason = mode === 'cancel' || (!!s.bookedBy && !s.group);
   $s('fmReason').style.display = needReason ? '' : 'none'; $s('fmRLabel').style.display = needReason ? '' : 'none';
   $s('fmReason').value = '';
   $s('fmBox').style.display = 'block';
@@ -1512,14 +1626,14 @@ async function saveFm() {
     const b = db.batch();
     if (fmMode === 'cancel') {
       if (reason.length < 3) { showMsg('slMsg', 'Please write the reason.', false); return; }
-      b.update(sessRef(s), { status: 'cancelled', cancelReason: reason, cancelledBy: 'academy' });
-      b.delete(slotRef(s));
+      if (s.group) b.update(slotRef(s), { status: 'cancelled', cancelReason: reason });
+      else { b.update(sessRef(s), { status: 'cancelled', cancelReason: reason, cancelledBy: 'academy' }); b.delete(slotRef(s)); }
     } else {
       const date = $s('fmDate').value, start = $s('fmStart').value, end = $s('fmEnd').value;
       if (!date || !start || !end || end <= start) { showMsg('slMsg', 'Check the date and times (the end must be after the start).', false); return; }
-      if (s.bookedBy && reason.length < 3) { showMsg('slMsg', 'Please write the reason for the change.', false); return; }
+      if (s.bookedBy && !s.group && reason.length < 3) { showMsg('slMsg', 'Please write the reason for the change.', false); return; }
       b.update(slotRef(s), { date, start, end });
-      if (s.bookedBy) b.update(sessRef(s), { date, start, end, changeNote: reason });
+      if (s.bookedBy && !s.group) b.update(sessRef(s), { date, start, end, changeNote: reason });
     }
     await b.commit(); closeFm(); $s('slAct').textContent = '';
     showMsg('slMsg', fmMode === 'cancel' ? 'Class cancelled.' : 'Time updated.', true); loadSlots();

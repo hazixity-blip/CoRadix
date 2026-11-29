@@ -757,7 +757,7 @@ function weekGrid(box, ws, evs, todayKey, iso) {
   }
   g.append(head, body); box.appendChild(wrap);
 }
-    let bkWeek = null, bkData = { slots: [], mine: [] };
+    let bkWeek = null, bkData = { slots: [], mine: [], group: [] };
     const isoD = x => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
     const monOf = x => { const y = new Date(x.getFullYear(), x.getMonth(), x.getDate()); y.setDate(y.getDate() - ((y.getDay() + 6) % 7)); return y; };
     async function loadBooking(uid) {
@@ -769,7 +769,12 @@ function weekGrid(box, ws, evs, todayKey, iso) {
         const today = todayStr();
         bkData.slots = []; sl.forEach(x => { const v = x.data(); if (v.date >= today) bkData.slots.push({ id: x.id, ...v }); });
         bkData.mine = []; se.forEach(x => { const v = x.data(); if (v.status === 'requested' || v.status === 'confirmed' || v.status === 'cancelled') bkData.mine.push({ id: x.id, ...v }); });
-        setBadge('slotsList', bkData.slots.length);
+        bkData.group = [];
+        try {   // group classes the academy opened for me (separate, so a problem here never hides normal slots)
+          const gs = await db.collection('availability').where('allowedIds', 'array-contains', uid).get();
+          gs.forEach(x => { const v = x.data(); if (v.date >= today) bkData.group.push({ id: x.id, ...v }); });
+        } catch (e) { bkData.group = []; }
+        setBadge('slotsList', bkData.slots.length + bkData.group.filter(g => g.status !== 'cancelled' && !(g.joinedIds || []).includes(uid)).length);
         if (!bkWeek) bkWeek = monOf(new Date());
         renderBooking();
       } catch (e) { $b('slotsList').innerHTML = '<div class="empty">Classes could not be loaded right now.</div>'; }
@@ -800,10 +805,25 @@ function weekGrid(box, ws, evs, todayKey, iso) {
             menu: !c && future(s) ? () => classMenu(s) : null
           };
         }),
-        ...bkData.slots.map(s => ({ date: s.date, start: s.start, end: s.end, title: 'Open', sub: 'tap to request', color: '#9ca3af', go: () => bookSlot(s) }))
+        ...bkData.slots.map(s => ({ date: s.date, start: s.start, end: s.end, title: 'Open', sub: 'tap to request', color: '#9ca3af', go: () => bookSlot(s) })),
+        ...bkData.group.map(s => {
+          const joined = (s.joinedIds || []).includes(currentUid), ok = s.status === 'confirmed', link = /^https?:\/\//i.test(s.meetLink || '');
+          if (s.status === 'cancelled') {
+            if (!joined) return null;
+            return { date: s.date, start: s.start, end: s.end, title: 'Cancelled', sub: s.cancelReason || '', color: '#dc2626', go: () => alert('This class was cancelled.\nReason: ' + (s.cancelReason || '—')), menu: null };
+          }
+          if (joined) return {
+            date: s.date, start: s.start, end: s.end,
+            title: ok ? (s.subject || 'Class') : 'Waiting', sub: ok ? 'group class' : 'for confirmation',
+            color: ok ? '#16a34a' : '#d97706',
+            go: () => { if (ok && link) window.open(s.meetLink, '_blank', 'noopener'); else alert('You have joined this class. Waiting for the academy to confirm it.'); },
+            menu: future(s) ? () => groupMenu(s) : null
+          };
+          return { date: s.date, start: s.start, end: s.end, title: 'Open', sub: 'tap to join', color: '#9ca3af', go: () => joinGroup(s), menu: null };
+        }).filter(Boolean)
       ];
       weekGrid(box, bkWeek, evs, isoD(new Date()), isoD);
-      box.insertAdjacentHTML('beforeend', '<div class="wg-leg">Tap a grey slot to request it. Tap a green class to join. Tap ⋯ on a class to postpone or cancel it. Red = cancelled.</div>' + '<div class="wg-leg"><u style="background:#16a34a"></u>Confirmed<u style="background:#d97706"></u>Waiting<u style="background:#9ca3af"></u>Open</div>');
+      box.insertAdjacentHTML('beforeend', '<div class="wg-leg">Tap a grey slot to request or join it. Tap a green class to join. Tap ⋯ on a class to postpone or cancel it. Red = cancelled.</div>' + '<div class="wg-leg"><u style="background:#16a34a"></u>Confirmed<u style="background:#d97706"></u>Waiting<u style="background:#9ca3af"></u>Open</div>');
     }
     function classMenu(s) {
       const old = $b('bkActBox'); if (old) old.remove();
@@ -839,6 +859,38 @@ function weekGrid(box, ws, evs, todayKey, iso) {
         b.update(db.collection('availability').doc(r.slotId), { bookedBy: null, bookedByName: '', sessionId: '', status: 'open', subject: '' });
         await b.commit();
       } catch (e) { alert('Sorry, this could not be postponed. Please try again.'); }
+      await loadBooking(currentUid);
+    }
+    function groupMenu(s) {
+      const old = $b('bkActBox'); if (old) old.remove();
+      const card = document.createElement('div'); card.id = 'bkActBox';
+      card.style.cssText = 'margin-top:.8rem;background:var(--bg-soft);border:1.5px solid var(--blue);border-radius:8px;padding:.8rem 1rem;';
+      const t = document.createElement('strong'); t.textContent = `${fmtDate(s.date)} · ${s.start}–${s.end} (group class)`;
+      const ta = document.createElement('textarea'); ta.id = 'bkReason'; ta.rows = 2; ta.maxLength = 300; ta.placeholder = 'Reason for leaving (required)';
+      ta.style.cssText = 'width:100%;margin:.6rem 0;border:1px solid var(--border);border-radius:8px;padding:.5rem;font:inherit;font-size:.85rem;-webkit-user-select:text;user-select:text;';
+      const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:1rem;flex-wrap:wrap;';
+      const mk = (x, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mat-link'; b.textContent = x; b.onclick = fn; return b; };
+      row.append(mk('Leave this class', () => leaveGroup(s)), mk('Close', () => card.remove()));
+      card.append(t, ta, row); $b('slotsList').appendChild(card);
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    async function joinGroup(s) {
+      if (!confirm(`Join this class on ${fmtDate(s.date)}, ${s.start}–${s.end}?`)) return;
+      try {
+        await db.collection('availability').doc(s.id).update({ joinedIds: firebase.firestore.FieldValue.arrayUnion(currentUid) });
+      } catch (e) { alert('Sorry, you could not join this class. It may have been changed or cancelled.'); }
+      await loadBooking(currentUid);
+    }
+    async function leaveGroup(s) {
+      const reason = ($b('bkReason').value || '').trim();
+      if (reason.length < 3) { alert('Please write a short reason first.'); return; }
+      if (!confirm('Leave this class? You can join it again later if it is still open.')) return;
+      try {
+        const b = db.batch();
+        b.update(db.collection('availability').doc(s.id), { joinedIds: firebase.firestore.FieldValue.arrayRemove(currentUid) });
+        b.set(db.collection('classLog').doc(), { uid: currentUid, studentName: currentStudentName, date: s.date, start: s.start, end: s.end, action: 'Left group class', reason, at: firebase.firestore.FieldValue.serverTimestamp() });
+        await b.commit();
+      } catch (e) { alert('Sorry, this could not be saved. Please try again.'); }
       await loadBooking(currentUid);
     }
     async function bookSlot(s) {
@@ -1334,6 +1386,10 @@ main{padding-bottom:6rem !important}
     b.onclick = () => { tab = k; localStorage.setItem('dashTab', k); apply(); window.scrollTo({ top: 0 }); };
     nav.appendChild(b);
   });
+  const chatBtn = document.createElement('button'); chatBtn.type = 'button';
+  chatBtn.innerHTML = '<span>💬</span>Chats';
+  chatBtn.onclick = () => { location.href = 'chat.html'; };
+  nav.appendChild(chatBtn);
   document.body.appendChild(nav);
   function apply() {
     items.forEach(([el, t]) => el.classList.toggle('tab-hide', t !== tab));
