@@ -36,6 +36,7 @@
   .chatItem:hover { background:var(--bg-soft); }
   .chatItem.on { background:var(--blue-light); }
   .av { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; flex:0 0 auto; font-size:1rem; }
+  .av.emo { font-size:1.35rem; }
   .ciMain { flex:1; min-width:0; }
   .ciTop { display:flex; justify-content:space-between; gap:.4rem; align-items:baseline; }
   .ciTitle { font-weight:700; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -82,6 +83,16 @@
   .mbtns { display:flex; gap:.5rem; justify-content:flex-end; flex-wrap:wrap; }
   .chk { display:flex; gap:.5rem; align-items:center; font-size:.84rem; font-weight:600; }
   .chk input { width:auto; }
+
+  .emoRow { display:flex; gap:.5rem; align-items:center; }
+  .emoPrev { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.5rem; flex:0 0 auto; background:var(--bg-soft); border:1px solid var(--border); }
+  .emoRow input { flex:1; }
+  .emoGrid { display:grid; grid-template-columns:repeat(8,1fr); gap:.25rem; }
+  .emoGrid button { background:var(--bg-soft); border:1px solid transparent; border-radius:8px; font-size:1.25rem; padding:.3rem 0; cursor:pointer; }
+  .emoGrid button.on { border-color:var(--blue); background:var(--blue-light); }
+  .push-banner { display:flex; align-items:center; justify-content:space-between; gap:.6rem; background:var(--blue-light); color:var(--blue); border:1px solid var(--border); border-radius:10px; padding:.55rem .7rem; font-size:.78rem; font-weight:600; }
+  .push-banner button { background:var(--blue); color:#fff; border:none; border-radius:7px; padding:.4rem .8rem; font-size:.76rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .push-banner button:disabled { opacity:.6; }
 
   @media (max-width: 760px) {
     #app { grid-template-columns:1fr; }
@@ -141,6 +152,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
   <script src="firebase-config.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-messaging-compat.js"></script>
   <script src="theme.js"></script>
   <script>
   (function () {
@@ -151,7 +163,7 @@
 
     let uid = null, isAdmin = false, myName = '', started = false, backHref = 'dashboard.html';
     const rooms = new Map(), dms = new Map();
-    let pendingDm = null, studentsCache = null;
+    let pendingDm = null, studentsCache = null, hashOpened = false;
     let current = null, unsubMsgs = null, filter = 'all', query = '';
 
     $('logoutBtn').onclick = () => { location.href = backHref; };
@@ -173,7 +185,17 @@
     /* ---------- helpers ---------- */
     const COLORS = ['#3366ff', '#8b5cf6', '#0ea5e9', '#16a34a', '#d97706', '#db2777', '#0d9488', '#7c3aed'];
     function colorFor(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
-    function avatar(node, title, isRoom) { node.textContent = isRoom ? '👥' : (String(title || '?').trim().charAt(0).toUpperCase() || '?'); node.style.background = colorFor(title); }
+    function avatar(node, title, isRoom, icon) {
+      const emo = isRoom && icon;
+      node.textContent = isRoom ? (icon || '👥') : (String(title || '?').trim().charAt(0).toUpperCase() || '?');
+      node.classList.toggle('emo', !!emo);
+      node.style.background = emo ? colorFor(title) + '2e' : colorFor(title);
+    }
+    function firstEmoji(str) {
+      str = String(str || '').trim(); if (!str) return '';
+      try { if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)][0].segment; } catch (e) {}
+      return Array.from(str)[0] || '';
+    }
     function dayLabel(ms) {
       const d = new Date(ms), t = new Date(), y = new Date(Date.now() - 86400000);
       if (d.toDateString() === t.toDateString()) return 'Today';
@@ -216,19 +238,28 @@
       roomQ.onSnapshot(snap => {
         rooms.clear(); snap.forEach(d => rooms.set(d.id, d.data()));
         if (current && current.type === 'room' && !rooms.has(current.id)) closeChat();
-        renderList(); if (current) renderHead();
+        renderList(); if (current) renderHead(); tryOpenFromHash();
       }, () => {});
       if (isAdmin) {
-        db.collection('dms').onSnapshot(snap => { dms.clear(); snap.forEach(d => dms.set(d.id, d.data())); renderList(); }, () => {});
+        db.collection('dms').onSnapshot(snap => { dms.clear(); snap.forEach(d => dms.set(d.id, d.data())); renderList(); tryOpenFromHash(); }, () => {});
       } else {
-        db.collection('dms').doc(uid).onSnapshot(d => { dms.clear(); if (d.exists) dms.set(uid, d.data()); renderList(); }, () => {});
+        db.collection('dms').doc(uid).onSnapshot(d => { dms.clear(); if (d.exists) dms.set(uid, d.data()); renderList(); tryOpenFromHash(); }, () => {});
       }
     }
+
+    function tryOpenFromHash() {
+      if (hashOpened) return;
+      const m = /^#(room|dm):(.+)$/.exec(location.hash || ''); if (!m) { hashOpened = true; return; }
+      const it = items().find(x => x.key === m[1] + ':' + decodeURIComponent(m[2]));
+      if (it) { hashOpened = true; openChat(it); }
+    }
+    // Used by push.js: don't pop up a notification for the chat you are already reading.
+    window.coradixSuppress = d => document.visibilityState === 'visible' && current && d && d.chatKey === current.key;
 
     /* ---------- chat list ---------- */
     function items() {
       const out = [];
-      rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
+      rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', icon: r.icon || '', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
       if (isAdmin) {
         dms.forEach((d, id) => out.push({ key: 'dm:' + id, type: 'dm', id, title: d.studentName || 'Student', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
         if (pendingDm && !dms.has(pendingDm.id)) out.push({ key: 'dm:' + pendingDm.id, type: 'dm', id: pendingDm.id, title: pendingDm.name, last: '', lastMs: Date.now(), lastSender: uid });
@@ -250,7 +281,7 @@
       }
       list.forEach(it => {
         const row = el('div', 'chatItem' + (current && current.key === it.key ? ' on' : ''));
-        const av = el('div', 'av'); avatar(av, it.title, it.type === 'room');
+        const av = el('div', 'av'); avatar(av, it.title, it.type === 'room', it.icon);
         const main = el('div', 'ciMain');
         const top = el('div', 'ciTop'); top.append(el('div', 'ciTitle', it.title), el('div', 'ciTime', listTime(it.lastMs)));
         const bot = el('div', 'ciBot');
@@ -306,7 +337,7 @@
         sub = isAdmin ? 'Private chat — only you and this student' : 'Private chat — only you and the instructor';
       }
       $('cTitle').textContent = title; $('cSub').textContent = sub;
-      avatar($('cAv'), title, current.type === 'room');
+      avatar($('cAv'), title, current.type === 'room', current.type === 'room' ? (rooms.get(current.id) || {}).icon : '');
       $('btnRoomSettings').style.display = (isAdmin && current.type === 'room') ? 'inline-block' : 'none';
       const ok = canPost();
       $('composer').style.display = ok ? 'flex' : 'none';
@@ -410,6 +441,19 @@
       const selected = new Set(existing ? (existing.memberIds || []) : []);
       const { ov, m } = overlay();
       const name = el('input'); name.type = 'text'; name.maxLength = 60; name.placeholder = 'e.g. Batch A – Class 10'; name.value = existing ? (existing.name || '') : '';
+      let icon = existing ? (existing.icon || '') : '';
+      const EMOJIS = ['📚','🧪','🧬','🔬','🧮','📐','💻','🌍','🎨','🎵','⚽','📝','💡','🚀','⭐','🏆','🧠','📖','🔥','🌱','🎯','🗣️','🧑‍🏫','🎓'];
+      const emoPrev = el('div', 'emoPrev', icon || '👥');
+      const emoIn = el('input'); emoIn.type = 'text'; emoIn.placeholder = 'Tap here, pick any emoji from your keyboard'; emoIn.value = icon;
+      const emoGrid = el('div', 'emoGrid');
+      function setIcon(v) {
+        icon = v; emoIn.value = v; emoPrev.textContent = v || '👥';
+        emoGrid.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === v));
+      }
+      EMOJIS.forEach(e => { const b = el('button', '', e); b.type = 'button'; b.onclick = () => setIcon(b.textContent === icon ? '' : e); emoGrid.appendChild(b); });
+      emoIn.oninput = () => setIcon(firstEmoji(emoIn.value));
+      const emoRow = el('div', 'emoRow'); emoRow.append(emoPrev, emoIn);
+      setIcon(icon);
       const canPostBox = el('input'); canPostBox.type = 'checkbox'; canPostBox.checked = existing ? existing.studentsCanPost === true : true;
       const canPostLbl = el('label', 'chk'); canPostLbl.append(canPostBox, document.createTextNode('Students can send messages in this room'));
       const batches = [...new Set(all.map(x => x.batch).filter(Boolean))].sort();
@@ -453,7 +497,7 @@
         const nm = name.value.trim();
         if (!nm) { alert('Please give the room a name.'); name.focus(); return; }
         const ids = [...selected], names = {}; ids.forEach(id => { const x = all.find(y => y.id === id); if (x) names[id] = x.name; });
-        const data = { name: nm.slice(0, 60), studentsCanPost: canPostBox.checked, memberIds: ids, memberNames: names };
+        const data = { name: nm.slice(0, 60), studentsCanPost: canPostBox.checked, memberIds: ids, memberNames: names, icon: icon || '' };
         save.disabled = true;
         try {
           if (existing) await db.collection('rooms').doc(roomId).update(data);
@@ -464,7 +508,7 @@
           ov.remove();
         } catch (e) { save.disabled = false; alert('Could not save the room. Please try again.'); }
       };
-      m.append(el('h3', '', existing ? 'Room settings' : 'New room'), el('label', '', 'Room name'), name, canPostLbl, el('label', '', 'Members'), batchSel, search, list, count, btns);
+      m.append(el('h3', '', existing ? 'Room settings' : 'New room'), el('label', '', 'Room name'), name, el('label', '', 'Room icon'), emoRow, emoGrid, canPostLbl, el('label', '', 'Members'), batchSel, search, list, count, btns);
       draw(); name.focus();
     }
 
@@ -483,5 +527,7 @@
     }
   })();
   </script>
+  <script src="push.js"></script>
+  <script src="pwa.js"></script>
 </body>
 </html>

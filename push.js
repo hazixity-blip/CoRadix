@@ -6,7 +6,7 @@
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
   const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 
-  let messaging = null, currentToken = null, currentUid = null, listening = false, banner = null, bannerText = null, bannerBtn = null;
+  let messaging = null, currentToken = null, currentUid = null, currentCol = 'students', listening = false, banner = null, bannerText = null, bannerBtn = null;
 
   function ensureBanner() {
     if (banner) return;
@@ -20,7 +20,7 @@
     bannerBtn.textContent = 'Turn on';
     bannerBtn.addEventListener('click', enableFromButton);
     banner.append(bannerText, bannerBtn);
-    const main = document.querySelector('#appRoot main');
+    const main = document.querySelector('#appRoot main') || document.querySelector('#sidebar .sbTop');
     if (main) main.insertBefore(banner, main.firstChild);
   }
   function show(text, withButton) {
@@ -42,7 +42,7 @@
     const token = await messaging.getToken({ vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
     if (!token) return false;
     currentToken = token;
-    await db.collection('students').doc(uid).collection('devices').doc(token).set({
+    await db.collection(currentCol).doc(uid).collection('devices').doc(token).set({
       token,
       platform: navigator.userAgent.slice(0, 180),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -52,6 +52,7 @@
       // While the app is open, still show the reminder as a normal notification.
       messaging.onMessage(payload => {
         const d = (payload && payload.data) || {};
+        if (window.coradixSuppress && window.coradixSuppress(d)) return;
         reg.showNotification(d.title || 'CoRadix Academy', {
           body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png',
           tag: d.tag || undefined, data: { link: d.link || 'dashboard.html' }
@@ -81,6 +82,7 @@
 
   async function init(uid) {
     currentUid = uid;
+    try { currentCol = (await db.collection('admins').doc(uid).get()).exists ? 'admins' : 'students'; } catch (e) { currentCol = 'students'; }
     if (isIOS && !standalone) {
       show('📲 To get reminders on iPhone, first add this app to your Home Screen (Share → Add to Home Screen), then open it from there.', false);
       return;
@@ -93,7 +95,7 @@
     } else if (Notification.permission === 'denied') {
       show('🔕 Notifications are blocked. Turn them on in your browser or phone settings to get fee and task reminders.', false);
     } else {
-      show('🔔 Get reminders for fees, tasks, new feedback and assessments.', true);
+      show(document.getElementById('chatList') ? '🔔 Get a notification when a new chat message arrives.' : '🔔 Get reminders for fees, tasks, new feedback and assessments.', true);
     }
   }
 
@@ -101,7 +103,7 @@
   async function unregister() {
     try {
       if (currentToken && currentUid) {
-        await db.collection('students').doc(currentUid).collection('devices').doc(currentToken).delete();
+        await db.collection(currentCol).doc(currentUid).collection('devices').doc(currentToken).delete();
       }
       if (messaging) await messaging.deleteToken();
     } catch (e) { /* never block logout */ }
