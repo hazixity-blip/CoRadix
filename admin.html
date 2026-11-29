@@ -78,6 +78,7 @@
     <header>
       <h2>CoRadix Admin</h2>
       <div style="display:flex;gap:0.5rem;align-items:center;">
+        <a href="history.html" style="text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:0.45rem 0.9rem;font-size:0.8rem;font-weight:600;color:var(--blue);background:var(--card,#fff);margin-right:0.4rem;">📦 Backup</a>
         <a href="chat.html" style="text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:0.45rem 0.9rem;font-size:0.8rem;font-weight:600;color:var(--blue);background:var(--card,#fff);">💬 Chats</a>
         <button id="logoutBtn">Log Out</button>
       </div>
@@ -301,6 +302,18 @@
             <div><label>Paid on</label><input type="date" id="fePaidOn"></div>
             <div><label>Note (optional)</label><input id="feNotes" placeholder="e.g. pay by UPI or cash"></div>
           </div>
+          <div style="border:1px solid var(--border);border-radius:8px;padding:0.8rem 1rem;margin-bottom:0.8rem;">
+            <label>Subject-wise breakdown (optional)</label>
+            <div id="feItems"></div>
+            <button type="button" class="mini" id="feAddItem">＋ Add subject</button>
+            <div id="feDiscWrap" style="display:none;margin-top:0.9rem;">
+              <div class="row2">
+                <div><label>Discount (₹)</label><input type="number" id="feDiscount" min="0" placeholder="0"></div>
+                <div><label>Discount reason</label><input id="feDiscNote" maxlength="80" placeholder="e.g. sibling discount"></div>
+              </div>
+              <div id="feTotalLine" class="att-note" style="font-weight:700;color:var(--ink);margin-top:0;"></div>
+            </div>
+          </div>
           <label style="display:flex;align-items:center;gap:0.4rem;font-weight:400;margin-top:0.8rem;"><input type="checkbox" id="feBatch" style="width:auto;margin:0;"> Also add this fee for everyone in this student's batch (new entries only; their paid amount starts at 0)</label>
           <button class="action" id="feBtn" onclick="saveEntry('fees')">Add Fee</button>
           <div id="feStatus_msg" class="status-msg"></div>
@@ -433,6 +446,11 @@
           </div>
           <button class="action" id="asBtn" onclick="saveEntry('assessments')">Add Assessment</button>
           <div id="asStatus_msg" class="status-msg"></div>
+        </div>
+
+        <div class="panel">
+          <h3>🏫 School Info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(added by the student / parent: free hours, school time table, exam dates, portions, school marks)</span></h3>
+          <div id="schoolAdmin"></div>
         </div>
       </div>
 
@@ -568,12 +586,14 @@
       Object.keys(openGroups).forEach(k => delete openGroups[k]);
       refreshSubjects();
       document.getElementById('sgAdminList').textContent = '';
+      if (document.getElementById('schoolAdmin')) document.getElementById('schoolAdmin').textContent = '';
       document.querySelectorAll('#studentPanels .count-badge').forEach(b => { b.textContent = ''; });
       collapseAllPanels();
       if (!selectedUid) return;
       const uid = selectedUid;
       Object.keys(SECTIONS).forEach(k => loadList(k));
       loadSuggestions();
+      if (window.loadSchoolAdmin) window.loadSchoolAdmin();
       const doc = await db.collection('students').doc(uid).get();
       if (uid !== selectedUid) return;
       const d = doc.data() || {};
@@ -645,7 +665,7 @@
     }
 
     /* ================= Add / edit / delete for every per-student entry ================= */
-    const SUB_COLLECTIONS = ['sessions','links','projectSteps','attendance','feedback','materials','scores','assessments','tasks','activities','fees','suggestions'];
+    const SUB_COLLECTIONS = ['sessions','links','projectSteps','attendance','feedback','materials','scores','assessments','tasks','activities','fees','suggestions','school','media','mediaData'];
     const editing = {};   // section key -> id of the entry being edited (or null)
     const cache = {};     // section key -> { id: data }
 
@@ -673,6 +693,44 @@
       else state = paid > 0 ? 'Partly paid' : 'Pending';
       return { amount, paid, balance, days, state };
     }
+
+    // Fee breakdown: subject rows + discount. When there are subject rows, "Amount to pay" is worked out automatically.
+    function feAddRow(subject, amount) {
+      const wrap = document.getElementById('feItems');
+      const row = document.createElement('div');
+      row.style.cssText = 'display:grid;grid-template-columns:1fr 130px auto;gap:0.5rem;align-items:start;';
+      const s = document.createElement('input'); s.setAttribute('list', 'subjectList'); s.placeholder = 'Subject'; s.maxLength = 60; s.value = subject || '';
+      const m = document.createElement('input'); m.type = 'number'; m.min = '0'; m.placeholder = '₹ amount'; m.value = amount === undefined || amount === '' ? '' : amount;
+      const x = document.createElement('button'); x.type = 'button'; x.className = 'mini danger'; x.textContent = '✕'; x.title = 'Remove'; x.style.cssText = 'margin-top:0.2rem;';
+      m.oninput = feRecalc;
+      x.onclick = () => { row.remove(); feRecalc(); };
+      row.append(s, m, x); wrap.appendChild(row); feRecalc();
+    }
+    function feRows() {
+      return [...document.getElementById('feItems').children].map(r => {
+        const i = r.querySelectorAll('input');
+        return { subject: i[0].value.trim(), amount: i[1].value.trim() };
+      });
+    }
+    function feRecalc() {
+      const rows = feRows(), has = rows.length > 0;
+      const amt = document.getElementById('feAmount');
+      document.getElementById('feDiscWrap').style.display = has ? '' : 'none';
+      amt.readOnly = has; amt.style.background = has ? 'var(--bg-soft)' : '';
+      if (!has) { document.getElementById('feDiscount').value = ''; document.getElementById('feDiscNote').value = ''; return; }
+      const sub = rows.reduce((n, r) => n + (Number(r.amount) || 0), 0);
+      const disc = Number(document.getElementById('feDiscount').value) || 0;
+      const total = Math.max(sub - disc, 0);
+      amt.value = total;
+      document.getElementById('feTotalLine').textContent = `Subtotal ₹${inr(sub)}` + (disc ? ` − Discount ₹${inr(disc)}` : '') + ` = Total ₹${inr(total)}`;
+    }
+    function feSetRows(items) {
+      document.getElementById('feItems').textContent = '';
+      (Array.isArray(items) ? items : []).forEach(it => feAddRow(it.subject, it.amount));
+      feRecalc();
+    }
+    document.getElementById('feAddItem').onclick = () => feAddRow('', '');
+    document.getElementById('feDiscount').oninput = feRecalc;
 
     // attendance rows are matched to a task by session date + subject (blank and "General" count as the same)
     const normSubj = s => { const v = (s || '').trim().toLowerCase(); return v === 'general' ? '' : v; };
@@ -841,7 +899,7 @@
       },
       fees: {
         noun: 'fee', col: 'fees', btn: 'feBtn', msg: 'feStatus_msg', list: 'feList',
-        fields: { title: 'feTitle', amount: 'feAmount', dueDate: 'feDue', paidAmount: 'fePaid', paidDate: 'fePaidOn', notes: 'feNotes' },
+        fields: { title: 'feTitle', amount: 'feAmount', dueDate: 'feDue', paidAmount: 'fePaid', paidDate: 'fePaidOn', notes: 'feNotes', discount: 'feDiscount', discountNote: 'feDiscNote' },
         keep: [], batchBox: 'feBatch',
         batchTransform: r => ({ ...r, paidAmount: 0, paidDate: '' }),   // copies for other students start unpaid
         sort: (x, y) => {
@@ -851,11 +909,25 @@
           return a.balance > 0 ? dx.localeCompare(dy) : dy.localeCompare(dx);
         },
         build: v => {
-          const amount = Number(v.amount), paid = v.paidAmount === '' ? 0 : Number(v.paidAmount);
+          const rows = feRows(), items = [];
+          let sub = 0;
+          for (const r of rows) {
+            if (!r.subject && !r.amount) continue;
+            const n = Number(r.amount);
+            if (!r.subject || !(n > 0)) return 'Each subject needs a name and an amount above 0 (or remove the row).';
+            items.push({ subject: r.subject, amount: n }); sub += n;
+          }
+          const disc = v.discount === '' ? 0 : Number(v.discount);
+          if (!(disc >= 0) || disc > sub) return 'Discount cannot be more than the subtotal.';
+          const amount = items.length ? sub - disc : Number(v.amount), paid = v.paidAmount === '' ? 0 : Number(v.paidAmount);
           if (!v.title || !(amount > 0) || !v.dueDate) return 'Fee name, amount and deadline are required.';
           if (!(paid >= 0) || paid > amount) return 'Amount paid must be between 0 and the amount to pay.';
-          return { title: v.title, amount, dueDate: v.dueDate, paidAmount: paid, paidDate: v.paidDate, notes: v.notes };
+          const out = { title: v.title, amount, dueDate: v.dueDate, paidAmount: paid, paidDate: v.paidDate, notes: v.notes };
+          if (items.length) { out.items = items; out.discount = disc; out.discountNote = disc ? v.discountNote : ''; }
+          return out;
         },
+        afterFill: d => feSetRows(d.items),
+        onClear: () => feSetRows([]),
         onLoad: rows => renderFeeSummary(rows),
         extra: r => feeInfo(r).balance > 0 ? [{
           label: 'Mark paid',
@@ -863,8 +935,9 @@
         }] : [],
         summary: d => {
           const f = feeInfo(d);
+          const bd = Array.isArray(d.items) && d.items.length ? d.items.map(i => `${i.subject} ₹${inr(i.amount)}`).join(', ') + (Number(d.discount) ? ` · Discount −₹${inr(d.discount)}${d.discountNote ? ' (' + d.discountNote + ')' : ''}` : '') : '';
           return { title: `${d.title} — ₹${inr(f.amount)}`,
-                   meta: [`Pay by ${d.dueDate || '—'}`, f.paid ? `Paid ₹${inr(f.paid)}${d.paidDate ? ' on ' + d.paidDate : ''}` : '',
+                   meta: [bd, `Pay by ${d.dueDate || '—'}`, f.paid ? `Paid ₹${inr(f.paid)}${d.paidDate ? ' on ' + d.paidDate : ''}` : '',
                           f.balance ? `Balance ₹${inr(f.balance)}` : '', f.state, d.notes].filter(Boolean).join(' · ') };
         }
       },
@@ -1131,6 +1204,7 @@
       }
       if (s.modePrefix) toggleMode(s.modePrefix);
       if (s.batchBox) document.getElementById(s.batchBox).checked = false;
+      if (s.onClear) s.onClear();
     }
 
     function endEdit(key) {
@@ -1673,14 +1747,14 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
   const addP = find('Add a New Student'), calP = find('Class Slots'), selP = find('Select Student'), stuC = document.getElementById('studentPanels');
   if (!addP || !calP || !selP || !stuC) return;
   const sp = [...stuC.querySelectorAll(':scope > .panel')];
-  const G = { Classes: [3, 5, 8], Fees: [4], Learning: [0, 6, 9, 11], Progress: [1, 2, 7, 10] };
+  const G = { Classes: [3, 5, 8, 12], Fees: [4], Learning: [0, 6, 9, 11], Progress: [1, 2, 7, 10] };
   let tab = localStorage.getItem('adminTab') || 'cal', grp = localStorage.getItem('adminGrp') || 'Classes';
   if (!G[grp] && grp !== 'All') grp = 'Classes';
   const mk = (t, k, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tabbtn'; b.textContent = t; b.onclick = fn; b.dataset.k = k; return b; };
   const bar = document.createElement('div'); bar.id = 'tabBar';
   [['cal', '📅 Calendar'], ['stu', '👤 Students'], ['add', '➕ Add student']].forEach(([k, t]) => bar.appendChild(mk(t, k, () => show(k))));
   const sub = document.createElement('div'); sub.id = 'subBar';
-  const grouped = sp.length === 12;
+  const grouped = sp.length === 13;
   if (grouped) [...Object.keys(G), 'All'].forEach(k => sub.appendChild(mk(k, k, () => { grp = k; localStorage.setItem('adminGrp', k); apply(); })));
   main.insertBefore(bar, main.firstChild); selP.after(sub);
   function apply() {
@@ -1697,6 +1771,96 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
   const _e = window.editStudent;
   if (_e) window.editStudent = function () { show('add'); return _e.apply(this, arguments); };
   apply();
+})();
+</script>
+
+<script>
+/* ===== School Info (read view for the teacher) ===== */
+(function () {
+  const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const SECS = [['available', '🕒 Free hours (when the child can attend)'], ['timetable', '🗓️ School time table'], ['exam', '📅 Exam dates'], ['portion', '📖 Exam portions'], ['marks', '📝 School marks']];
+  const fmt = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const line = {
+    available: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '),
+    timetable: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '),
+    exam: r => [fmt(r.date), r.start, r.subject].filter(Boolean).join(' · '),
+    portion: r => r.subject + ': ' + r.text,
+    marks: r => { const p = Number(r.max) > 0 ? Math.round(Number(r.score) / Number(r.max) * 100) : null; return r.subject + ' · ' + r.score + '/' + r.max + (p !== null ? ' (' + p + '%)' : '') + (r.date ? ' · ' + fmt(r.date) : ''); }
+  };
+  const groupOf = { available: r => r.day, timetable: r => r.day, exam: r => r.title, portion: r => r.title, marks: r => r.note + ' — ' + r.title };
+  async function fetchData(sid, m) {
+    let s = '';
+    for (let n = 0; n < m.parts; n++) { const x = await db.collection('students').doc(sid).collection('mediaData').doc(m.id + '-' + n).get(); if (!x.exists) throw new Error('missing'); s += x.data().data; }
+    return s;
+  }
+  function blobUrl(u) {
+    const h = u.slice(0, u.indexOf(',')), bin = atob(u.slice(u.indexOf(',') + 1)), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([arr], { type: (/data:([^;]+)/.exec(h) || [])[1] || 'application/octet-stream' }));
+  }
+  function showMediaAdmin(m, data) {
+    const ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;padding:1rem;';
+    const close = el('button', '', '✕ Close'); close.type = 'button'; close.style.cssText = 'position:absolute;top:.8rem;right:.8rem;background:#fff;border:none;border-radius:8px;padding:.5rem .9rem;font-weight:700;cursor:pointer;';
+    close.onclick = () => ov.remove();
+    if (/^image\//.test(m.mime)) { const i = el('img'); i.src = data; i.style.cssText = 'max-width:100%;max-height:85vh;border-radius:8px;background:#fff;'; ov.append(close, i); }
+    else { const l = el('a', '', '📄 Open ' + (m.name || 'file')); l.href = blobUrl(data); l.target = '_blank'; l.rel = 'noopener'; l.style.cssText = 'background:#fff;color:#0057ff;font-weight:700;padding:.9rem 1.3rem;border-radius:10px;text-decoration:none;'; ov.append(close, l); }
+    ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+    document.body.appendChild(ov);
+  }
+  function renderAdminMedia(box, uid, media) {
+    box.appendChild(el('h4', 'entries-title', '📷 Photos & files sent (' + media.length + ')'));
+    const grid = el('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0.6rem;';
+    media.forEach(m => {
+      const card = el('div'); card.style.cssText = 'border:1px solid var(--border);border-radius:10px;overflow:hidden;background:#fff;display:flex;flex-direction:column;';
+      const th = el('div'); th.style.cssText = 'height:95px;background:var(--bg-soft);display:flex;align-items:center;justify-content:center;font-size:2rem;cursor:pointer;';
+      if (m.thumb) { const i = el('img'); i.src = m.thumb; i.style.cssText = 'width:100%;height:100%;object-fit:cover;'; th.appendChild(i); } else th.textContent = '📄';
+      th.onclick = async () => { try { th.style.opacity = .5; showMediaAdmin(m, await fetchData(uid, m)); } catch (e) { alert('Could not open this file.'); } th.style.opacity = 1; };
+      const info = el('div'); info.style.cssText = 'padding:0.4rem 0.5rem;font-size:0.72rem;display:flex;flex-direction:column;gap:0.15rem;flex:1;';
+      info.appendChild(el('strong', '', m.label + (m.subject ? ' · ' + m.subject : '')));
+      const dt = el('span', '', m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''); dt.style.color = 'var(--muted)'; info.appendChild(dt);
+      if (m.note) { const n = el('span', '', m.note); n.style.color = 'var(--muted)'; info.appendChild(n); }
+      const del = el('button', 'mini danger', 'Delete'); del.style.cssText = 'margin:0.1rem 0.5rem 0.5rem;';
+      del.onclick = async () => {
+        if (!confirm('Delete this file from the server? (Use 📦 Backup first if you want to keep a copy.)')) return;
+        try { const stu = db.collection('students').doc(uid); for (let n = 0; n < m.parts; n++) await stu.collection('mediaData').doc(m.id + '-' + n).delete(); await stu.collection('media').doc(m.id).delete(); window.loadSchoolAdmin(); } catch (e) { alert('Could not delete.'); }
+      };
+      card.append(th, info, del); grid.appendChild(card);
+    });
+    box.appendChild(grid);
+  }
+  window.loadSchoolAdmin = async function () {
+    const uid = selectedUid, box = document.getElementById('schoolAdmin'); if (!box || !uid) return;
+    box.textContent = 'Loading…';
+    let rows = [], media = [];
+    try { const s = await db.collection('students').doc(uid).collection('school').get(); rows = s.docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (e) { box.textContent = 'Could not load school info: ' + (e.message || e); return; }
+    try { const m = await db.collection('students').doc(uid).collection('media').get(); media = m.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); } catch (e) {}
+    if (uid !== selectedUid) return;
+    const badge = box.closest('.panel').querySelector('.count-badge'); if (badge) badge.textContent = (rows.length + media.length) || '';
+    box.textContent = '';
+    if (media.length) renderAdminMedia(box, uid, media);
+    if (!rows.length && !media.length) { box.appendChild(el('div', 'empty-note', 'Nothing added by the student or parent yet.')); return; }
+    SECS.forEach(([k, title]) => {
+      const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
+      box.appendChild(el('h4', 'entries-title', title + ' (' + mine.length + ')'));
+      const groups = new Map();
+      mine.forEach(r => { const g = groupOf[k](r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+      let names = [...groups.keys()];
+      names = (k === 'available' || k === 'timetable') ? names.sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
+      names.forEach(g => {
+        const det = el('details', 'group'); det.open = true; det.appendChild(el('summary', '', g));
+        groups.get(g).sort((a, b) => String(a.date || a.start || '').localeCompare(String(b.date || b.start || ''))).forEach(r => {
+          const item = el('div', 'entry'); const t = el('div', 'entry-text'); const s = el('strong', '', line[k](r)); s.style.cssText = 'font-weight:500;white-space:pre-wrap;';
+          t.appendChild(s);
+          const del = el('button', 'mini danger', 'Delete');
+          del.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); window.loadSchoolAdmin(); } catch (e) { alert('Could not delete.'); } };
+          const act = el('div', 'entry-actions'); act.appendChild(del); item.append(t, act); det.appendChild(item);
+        });
+        box.appendChild(det);
+      });
+    });
+  };
 })();
 </script>
 <script>
@@ -1830,5 +1994,6 @@ async function createLiveClass() {
 }
 auth.onAuthStateChanged(u => { if (u) setTimeout(lcInit, 1800); });
 </script>
+<script src="push-setup.js"></script>
 </body>
 </html>

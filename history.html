@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>Backup &amp; History — CoRadix Academy</title>
+<link rel="icon" type="image/jpeg" href="Favicon.jpeg" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1c1c1e; --muted:#6b7280; --border:#e5e7eb; --blue:#0057ff; --blue-light:#e8efff; --bg-soft:#f5f7fa; --card:#fff; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',sans-serif; background:var(--bg-soft); color:var(--ink); min-height:100vh; }
+  header { background:var(--card); border-bottom:1px solid var(--border); padding:.9rem 1.2rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+  header h2 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.2rem; }
+  header a { text-decoration:none; border:1px solid var(--border); border-radius:6px; padding:.45rem .9rem; font-size:.8rem; font-weight:600; color:var(--blue); }
+  main { max-width:1000px; margin:0 auto; padding:1.2rem 1rem 4rem; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:1.2rem 1.3rem; margin-bottom:1.1rem; }
+  .card h3 { font-size:1rem; margin-bottom:.3rem; }
+  .sub { color:var(--muted); font-size:.82rem; line-height:1.5; margin-bottom:.9rem; }
+  label { display:block; font-size:.75rem; font-weight:700; margin-bottom:.25rem; }
+  input, select { width:100%; border:1.5px solid var(--border); border-radius:8px; padding:.55rem .7rem; font-family:inherit; font-size:.85rem; background:var(--card); color:var(--ink); }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:.8rem; margin-bottom:.9rem; }
+  button.action { background:var(--blue); color:#fff; border:none; border-radius:9px; padding:.65rem 1.2rem; font-weight:700; font-size:.88rem; cursor:pointer; font-family:inherit; }
+  button.action:disabled { opacity:.5; cursor:not-allowed; }
+  button.danger { background:#b91c1c; }
+  button.ghost { background:var(--card); color:var(--ink); border:1px solid var(--border); border-radius:9px; padding:.5rem .9rem; font-weight:600; font-size:.8rem; cursor:pointer; font-family:inherit; }
+  button.ghost.on { background:var(--blue-light); color:var(--blue); border-color:var(--blue); }
+  .msg { font-size:.84rem; margin-top:.8rem; line-height:1.55; }
+  .ok { color:#15803d; } .bad { color:#b91c1c; } .warn { color:#b45309; }
+  .usage { background:var(--bg-soft); border:1px solid var(--border); border-radius:8px; padding:.6rem .8rem; font-size:.82rem; margin-bottom:.9rem; }
+  .chips { display:flex; gap:.4rem; flex-wrap:wrap; margin:.6rem 0; }
+  .media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:.7rem; margin-top:.6rem; }
+  .mcard { border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--card); cursor:pointer; display:flex; flex-direction:column; }
+  .mcard .th { height:115px; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; font-size:2.2rem; }
+  .mcard .th img { width:100%; height:100%; object-fit:cover; }
+  .mcard .in { padding:.45rem .55rem; font-size:.72rem; display:flex; flex-direction:column; gap:.12rem; }
+  .mcard .in span { color:var(--muted); }
+  .gh { font-size:.8rem; font-weight:700; margin:1rem 0 .1rem; }
+  .trow { font-size:.82rem; padding:.35rem 0; border-bottom:1px solid var(--border); white-space:pre-wrap; }
+  .lb { position:fixed; inset:0; background:rgba(0,0,0,.88); z-index:100; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:.7rem; padding:1rem; }
+  .lb img { max-width:100%; max-height:82vh; border-radius:8px; background:#fff; }
+  .lb .bar { display:flex; gap:.5rem; align-items:center; color:#fff; font-size:.85rem; flex-wrap:wrap; justify-content:center; }
+  .lb button, .lb a { background:#fff; color:var(--ink); border:none; border-radius:8px; padding:.5rem .9rem; font-weight:700; cursor:pointer; text-decoration:none; font-family:inherit; font-size:.82rem; }
+</style>
+<link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+<header>
+  <h2>📦 Backup &amp; History</h2>
+  <a href="admin.html">← Back to admin</a>
+</header>
+<main>
+
+  <!-- ===================== 1. MAKE A BACKUP ===================== -->
+  <div class="card" id="backupCard">
+    <h3>1. Save a backup to your computer</h3>
+    <div class="sub">Downloads all photos and files students sent (plus their typed school info) into one file. After you check it opened fine, you can delete those files from the server to free space.</div>
+    <div id="backupGate" class="msg warn" style="display:none;"></div>
+    <div id="backupBody" style="display:none;">
+      <div class="usage" id="usage">Checking how much is stored…</div>
+      <div class="grid2">
+        <div><label>Which student?</label><select id="bkStudent"><option value="">All students</option></select></div>
+        <div><label>Only files up to this date (optional)</label><input type="date" id="bkBefore" /></div>
+      </div>
+      <button class="action" id="bkBtn" type="button">⬇️ Download backup</button>
+      <div class="msg" id="bkMsg"></div>
+      <div id="bkAfter" style="display:none;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--border);">
+        <div class="sub" id="bkAfterText"></div>
+        <button class="action danger" id="bkDel" type="button">🗑️ Delete these files from the server</button>
+        <div class="msg" id="delMsg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 2. HISTORY VIEWER ===================== -->
+  <div class="card">
+    <h3>2. Open a backup (history viewer)</h3>
+    <div class="sub">Choose a backup file from your computer to look through it. It opens only on your computer, nothing is uploaded. You can open several backup files together.</div>
+    <input type="file" id="openFiles" accept=".json,application/json" multiple />
+    <div class="msg" id="openMsg"></div>
+    <div id="viewer" style="display:none;margin-top:1rem;">
+      <div class="grid2">
+        <div><label>Student</label><select id="vStudent"></select></div>
+        <div><label>Search subject / note / file name</label><input id="vSearch" placeholder="e.g. maths" /></div>
+      </div>
+      <div class="chips" id="vChips"></div>
+      <div id="vCount" class="sub" style="margin-bottom:0;"></div>
+      <div class="media-grid" id="vGrid"></div>
+      <div id="vText"></div>
+    </div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
+<script src="theme.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const mb = n => (n / 1048576).toFixed(n > 10485760 ? 0 : 1) + ' MB';
+  const fmtDate = ms => ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const fmtD = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const msOf = t => (t && t.toMillis) ? t.toMillis() : 0;
+  const LABELS = ['Time table', 'Exam dates', 'Exam portions', 'School marks', 'Test paper', 'Other'];
+
+  function blobUrl(u) {
+    const h = u.slice(0, u.indexOf(',')), bin = atob(u.slice(u.indexOf(',') + 1)), arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return URL.createObjectURL(new Blob([arr], { type: (/data:([^;]+)/.exec(h) || [])[1] || 'application/octet-stream' }));
+  }
+
+  /* ================= 1. BACKUP (admin only) ================= */
+  let students = [], lastSaved = null;
+
+  auth.onAuthStateChanged(async user => {
+    if (!user) { $('backupGate').style.display = 'block'; $('backupGate').textContent = 'Log in as the admin to make a backup. (You can still use part 2 below without logging in.)'; return; }
+    try {
+      const a = await db.collection('admins').doc(user.uid).get();
+      if (!a.exists) { $('backupGate').style.display = 'block'; $('backupGate').textContent = 'Only the admin can make a backup.'; return; }
+    } catch (e) { $('backupGate').style.display = 'block'; $('backupGate').textContent = 'Could not check admin access.'; return; }
+    $('backupBody').style.display = 'block';
+    await loadStudentsAndUsage();
+  });
+
+  async function loadStudentsAndUsage() {
+    try {
+      const snap = await db.collection('students').get();
+      students = snap.docs.map(d => ({ id: d.id, name: String(d.data().name || '(no name)'), studentId: String(d.data().studentId || ''), batch: String(d.data().batchName || '') }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      students.forEach(s => $('bkStudent').appendChild(new Option(s.name + (s.studentId ? ' (' + s.studentId + ')' : ''), s.id)));
+      let files = 0, bytes = 0;
+      for (const s of students) {
+        const m = await db.collection('students').doc(s.id).collection('media').get();
+        m.forEach(d => { files++; bytes += Number(d.data().size) || 0; });
+      }
+      $('usage').textContent = files ? `On the server now: ${files} file${files === 1 ? '' : 's'}, about ${mb(bytes * 0.75)}. (Firebase's free space is 1,024 MB for everything, so back up when this gets big.)` : 'No photos or files on the server right now.';
+    } catch (e) { $('usage').textContent = 'Could not check the storage used.'; }
+  }
+
+  $('bkBtn').onclick = async () => {
+    const sel = $('bkStudent').value, beforeStr = $('bkBefore').value;
+    const cutoff = beforeStr ? new Date(beforeStr + 'T23:59:59').getTime() : Infinity;
+    const list = students.filter(s => !sel || s.id === sel);
+    $('bkBtn').disabled = true; $('bkAfter').style.display = 'none'; $('delMsg').textContent = '';
+    const msg = $('bkMsg'); msg.className = 'msg'; msg.textContent = 'Starting…';
+    const pieces = [], saved = [], school = [];
+    let count = 0, bytes = 0;
+    try {
+      pieces.push('{"app":"coradix-backup","version":1,"createdAt":' + Date.now() + ',"students":' + JSON.stringify(list) + ',"media":[');
+      let first = true;
+      for (const s of list) {
+        msg.textContent = 'Reading ' + s.name + '…';
+        const stu = db.collection('students').doc(s.id);
+        const metas = await stu.collection('media').get();
+        for (const md of metas.docs) {
+          const m = md.data(); if (msOf(m.createdAt) > cutoff) continue;
+          let data = '';
+          for (let n = 0; n < m.parts; n++) {
+            const c = await stu.collection('mediaData').doc(md.id + '-' + n).get();
+            if (!c.exists) throw new Error('A piece of "' + (m.name || md.id) + '" (' + s.name + ') is missing on the server.');
+            data += c.data().data;
+          }
+          const rec = { studentId: s.id, id: md.id, label: m.label, subject: m.subject || '', note: m.note || '', name: m.name || '', mime: m.mime, createdAt: msOf(m.createdAt), data };
+          pieces.push((first ? '' : ',') + JSON.stringify(rec)); first = false;
+          saved.push({ sid: s.id, id: md.id, parts: m.parts }); count++; bytes += data.length;
+          msg.textContent = 'Reading ' + s.name + '… ' + count + ' file' + (count === 1 ? '' : 's') + ' so far (' + mb(bytes * 0.75) + ')';
+        }
+        const sc = await stu.collection('school').get();
+        sc.forEach(d => { const v = d.data(); school.push({ studentId: s.id, id: d.id, ...v, createdAt: msOf(v.createdAt) }); });
+      }
+      pieces.push('],"school":' + JSON.stringify(school) + '}');
+      const blob = new Blob(pieces, { type: 'application/json' });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const who = sel ? (list[0].name.replace(/[^a-z0-9]+/gi, '-').toLowerCase() + '-') : 'all-';
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'coradix-backup-' + who + stamp + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      msg.className = 'msg ok';
+      msg.textContent = `✅ Backup downloaded: ${count} file${count === 1 ? '' : 's'} and ${school.length} typed entr${school.length === 1 ? 'y' : 'ies'} (${mb(blob.size)}). Look in your Downloads folder.`;
+      lastSaved = saved;
+      if (count) {
+        $('bkAfter').style.display = 'block';
+        $('bkAfterText').textContent = 'Before deleting: open the downloaded file in part 2 below and check your photos show up. Deleting removes only these ' + count + ' photos/files from Firebase. Typed info (time table, marks, etc.) stays.';
+      }
+    } catch (e) {
+      msg.className = 'msg bad'; msg.textContent = 'Backup stopped: ' + (e.message || e) + ' Nothing was deleted.';
+    }
+    $('bkBtn').disabled = false;
+  };
+
+  $('bkDel').onclick = async () => {
+    if (!lastSaved || !lastSaved.length) return;
+    if (!confirm('Delete ' + lastSaved.length + ' photo/file(s) from the server?\n\nOnly do this if you have checked the backup file opens correctly. This cannot be undone.')) return;
+    $('bkDel').disabled = true; const msg = $('delMsg'); msg.className = 'msg'; let done = 0;
+    try {
+      let batch = db.batch(), ops = 0;
+      const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
+      for (const f of lastSaved) {
+        const stu = db.collection('students').doc(f.sid);
+        for (let n = 0; n < f.parts; n++) { batch.delete(stu.collection('mediaData').doc(f.id + '-' + n)); if (++ops >= 400) await flush(); }
+        batch.delete(stu.collection('media').doc(f.id)); if (++ops >= 400) await flush();
+        done++; msg.textContent = 'Deleting… ' + done + ' of ' + lastSaved.length;
+      }
+      await flush();
+      msg.className = 'msg ok'; msg.textContent = '✅ Deleted ' + done + ' file(s) from the server.';
+      lastSaved = null; $('bkAfter').querySelector('.sub').textContent = '';
+      await loadStudentsAndUsageRefresh();
+    } catch (e) { msg.className = 'msg bad'; msg.textContent = 'Stopped after ' + done + ': ' + (e.message || e); }
+    $('bkDel').disabled = false;
+  };
+  async function loadStudentsAndUsageRefresh() {
+    $('bkStudent').length = 1; await loadStudentsAndUsage();
+  }
+
+  /* ================= 2. VIEWER ================= */
+  const store = { students: new Map(), media: new Map(), school: new Map() };
+  let vf = { student: '', label: '', q: '' }, shown = [];
+
+  $('openFiles').onchange = async e => {
+    const msg = $('openMsg'); msg.className = 'msg'; msg.textContent = 'Opening…';
+    let ok = 0; const bad = [];
+    for (const f of [...e.target.files]) {
+      try {
+        const j = JSON.parse(await f.text());
+        if (j.app !== 'coradix-backup') throw new Error('not a CoRadix backup');
+        (j.students || []).forEach(s => store.students.set(s.id, s));
+        (j.media || []).forEach(m => store.media.set(m.studentId + '/' + m.id, m));
+        (j.school || []).forEach(s => store.school.set(s.studentId + '/' + s.id, s));
+        ok++;
+      } catch (err) { bad.push(f.name + ' (' + (err.message || 'could not read') + ')'); }
+    }
+    msg.className = 'msg ' + (bad.length ? 'warn' : 'ok');
+    msg.textContent = (ok ? 'Opened ' + ok + ' backup file' + (ok === 1 ? '' : 's') + '. ' : '') + (bad.length ? 'Problem with: ' + bad.join(', ') : '');
+    if (ok) setupViewer();
+  };
+
+  function setupViewer() {
+    $('viewer').style.display = 'block';
+    const sel = $('vStudent'); sel.textContent = '';
+    sel.appendChild(new Option('All students', ''));
+    [...store.students.values()].sort((a, b) => a.name.localeCompare(b.name)).forEach(s => sel.appendChild(new Option(s.name + (s.studentId ? ' (' + s.studentId + ')' : ''), s.id)));
+    sel.onchange = () => { vf.student = sel.value; draw(); };
+    $('vSearch').oninput = e => { vf.q = e.target.value.trim().toLowerCase(); draw(); };
+    draw();
+  }
+
+  const stuName = id => (store.students.get(id) || {}).name || 'Student';
+  function draw() {
+    const chips = $('vChips'); chips.textContent = '';
+    ['All'].concat(LABELS).forEach(l => {
+      const b = el('button', 'ghost' + ((vf.label || 'All') === l ? ' on' : ''), l); b.type = 'button';
+      b.onclick = () => { vf.label = l === 'All' ? '' : l; draw(); };
+      chips.appendChild(b);
+    });
+    shown = [...store.media.values()].filter(m =>
+      (!vf.student || m.studentId === vf.student) && (!vf.label || m.label === vf.label) &&
+      (!vf.q || (m.subject + ' ' + m.note + ' ' + m.name + ' ' + m.label).toLowerCase().includes(vf.q))
+    ).sort((a, b) => b.createdAt - a.createdAt);
+    $('vCount').textContent = shown.length + ' photo' + (shown.length === 1 ? '' : 's') + ' / file' + (shown.length === 1 ? '' : 's');
+    const grid = $('vGrid'); grid.textContent = '';
+    shown.forEach((m, i) => {
+      const c = el('div', 'mcard'); const th = el('div', 'th');
+      if (/^image\//.test(m.mime)) { const im = el('img'); im.loading = 'lazy'; im.src = m.data; th.appendChild(im); } else th.textContent = '📄';
+      const info = el('div', 'in');
+      info.appendChild(el('strong', '', m.label + (m.subject ? ' · ' + m.subject : '')));
+      info.appendChild(el('span', '', (vf.student ? '' : stuName(m.studentId) + ' · ') + fmtDate(m.createdAt)));
+      if (m.note) info.appendChild(el('span', '', m.note));
+      c.append(th, info); c.onclick = () => openLb(i); grid.appendChild(c);
+    });
+    drawText();
+  }
+
+  const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const KIND_TITLE = { available: '🕒 Free hours', timetable: '🗓️ School time table', exam: '📅 Exam dates', portion: '📖 Exam portions', marks: '📝 School marks' };
+  const KIND_LINE = {
+    available: r => r.day + ' · ' + r.start + ' – ' + r.end + (r.note ? ' · ' + r.note : ''),
+    timetable: r => r.day + ' · ' + r.start + (r.end ? ' – ' + r.end : '') + ' · ' + r.subject,
+    exam: r => [r.title, fmtD(r.date), r.start, r.subject].filter(Boolean).join(' · '),
+    portion: r => r.title + ' · ' + r.subject + ': ' + r.text,
+    marks: r => { const p = Number(r.max) > 0 ? Math.round(Number(r.score) / Number(r.max) * 100) : null; return r.note + ' — ' + r.title + ' · ' + r.subject + ' · ' + r.score + '/' + r.max + (p !== null ? ' (' + p + '%)' : '') + (r.date ? ' · ' + fmtD(r.date) : ''); }
+  };
+  function drawText() {
+    const box = $('vText'); box.textContent = '';
+    const rows = [...store.school.values()].filter(r => !vf.student || r.studentId === vf.student);
+    if (!rows.length) return;
+    const det = el('details'); det.style.marginTop = '1.2rem';
+    const sm = el('summary', '', '✍️ Typed school info (' + rows.length + ')'); sm.style.cssText = 'cursor:pointer;font-weight:700;font-size:.9rem;'; det.appendChild(sm);
+    const byStu = new Map(); rows.forEach(r => { if (!byStu.has(r.studentId)) byStu.set(r.studentId, []); byStu.get(r.studentId).push(r); });
+    [...byStu.entries()].sort((a, b) => stuName(a[0]).localeCompare(stuName(b[0]))).forEach(([sid, list]) => {
+      if (!vf.student) det.appendChild(el('div', 'gh', '👤 ' + stuName(sid)));
+      Object.keys(KIND_TITLE).forEach(k => {
+        const mine = list.filter(r => r.kind === k); if (!mine.length) return;
+        det.appendChild(el('div', 'gh', KIND_TITLE[k]));
+        mine.sort((a, b) => (DAYS.indexOf(a.day) - DAYS.indexOf(b.day)) || String(a.date || a.start || '').localeCompare(String(b.date || b.start || '')))
+          .forEach(r => det.appendChild(el('div', 'trow', KIND_LINE[k](r))));
+      });
+    });
+    box.appendChild(det);
+  }
+
+  /* lightbox with next / previous */
+  let lbIndex = 0, lbEl = null;
+  function openLb(i) {
+    lbIndex = i; if (lbEl) lbEl.remove();
+    const m = shown[i]; if (!m) return;
+    lbEl = el('div', 'lb');
+    const bar = el('div', 'bar');
+    const prev = el('button', '', '◀'), next = el('button', '', '▶'), close = el('button', '', '✕ Close');
+    prev.onclick = ev => { ev.stopPropagation(); if (lbIndex > 0) openLb(lbIndex - 1); };
+    next.onclick = ev => { ev.stopPropagation(); if (lbIndex < shown.length - 1) openLb(lbIndex + 1); };
+    close.onclick = () => { lbEl.remove(); lbEl = null; };
+    bar.append(prev, el('span', '', stuName(m.studentId) + ' · ' + m.label + (m.subject ? ' · ' + m.subject : '') + ' · ' + fmtDate(m.createdAt) + (m.note ? ' · ' + m.note : '')), next, close);
+    lbEl.appendChild(bar);
+    if (/^image\//.test(m.mime)) { const im = el('img'); im.src = m.data; lbEl.appendChild(im); }
+    else { const a = el('a', '', '📄 Open ' + (m.name || 'file')); a.href = blobUrl(m.data); a.target = '_blank'; a.rel = 'noopener'; lbEl.appendChild(a); }
+    const dl = el('a', '', '⬇️ Save this file'); dl.href = /^image\//.test(m.mime) ? m.data : blobUrl(m.data); dl.download = m.name || (m.label + '.jpg'); lbEl.appendChild(dl);
+    lbEl.addEventListener('click', e => { if (e.target === lbEl) { lbEl.remove(); lbEl = null; } });
+    document.body.appendChild(lbEl);
+  }
+  document.addEventListener('keydown', e => {
+    if (!lbEl) return;
+    if (e.key === 'Escape') { lbEl.remove(); lbEl = null; }
+    else if (e.key === 'ArrowLeft' && lbIndex > 0) openLb(lbIndex - 1);
+    else if (e.key === 'ArrowRight' && lbIndex < shown.length - 1) openLb(lbIndex + 1);
+  });
+})();
+</script>
+</body>
+</html>

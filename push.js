@@ -95,7 +95,7 @@
     } else if (Notification.permission === 'denied') {
       show('🔕 Notifications are blocked. Turn them on in your browser or phone settings to get fee and task reminders.', false);
     } else {
-      show(document.getElementById('chatList') ? '🔔 Get a notification when a new chat message arrives.' : '🔔 Get reminders for fees, tasks, new feedback and assessments.', true);
+      show(currentCol === 'admins' ? '🔔 Get notified when students message you, request a class or send suggestions.' : (document.getElementById('chatList') ? '🔔 Get a notification when a new chat message arrives.' : '🔔 Get reminders for fees, tasks, new feedback and assessments.'), true);
     }
   }
 
