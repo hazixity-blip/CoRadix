@@ -94,6 +94,35 @@
   .push-banner button { background:var(--blue); color:#fff; border:none; border-radius:7px; padding:.4rem .8rem; font-size:.76rem; font-weight:700; cursor:pointer; white-space:nowrap; }
   .push-banner button:disabled { opacity:.6; }
 
+  #special { display:none; flex:1 1 auto; overflow-y:auto; min-height:0; padding:.8rem; }
+  .nForm, .fTop { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:.8rem; display:flex; flex-direction:column; gap:.5rem; margin-bottom:.8rem; }
+  .nForm input[type=text], .nForm select, .nForm textarea, .fTop select { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; background:var(--card); color:var(--ink); }
+  .nForm textarea { resize:vertical; min-height:4.5rem; }
+  .nForm .two { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .nForm h4, .sec h4 { font-size:.85rem; font-weight:700; }
+  .nCard { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:.8rem .9rem; margin-bottom:.6rem; display:flex; flex-direction:column; gap:.35rem; }
+  .nCard.pin { border-color:var(--accent); }
+  .nCard.urgent { border-color:#dc2626; }
+  .nHead { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; font-size:.7rem; color:var(--muted); }
+  .nBadge { font-weight:700; font-size:.68rem; background:var(--blue-light); color:var(--blue); border-radius:999px; padding:.1rem .55rem; }
+  .nTitle { font-weight:700; font-size:.95rem; }
+  .nText { white-space:pre-wrap; font-size:.88rem; line-height:1.5; word-break:break-word; }
+  .nLink { align-self:flex-start; background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; text-decoration:none; font-weight:700; font-size:.8rem; border-radius:9px; padding:.45rem .9rem; }
+  .nAct { display:flex; gap:.4rem; margin-top:.2rem; }
+  .chips { display:flex; gap:.35rem; flex-wrap:wrap; margin-bottom:.6rem; }
+  .fGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:.6rem; margin-bottom:1rem; }
+  .fCard { border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--card); display:flex; flex-direction:column; }
+  .fTh { height:100px; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; font-size:2rem; cursor:pointer; }
+  .fTh img { width:100%; height:100%; object-fit:cover; }
+  .fInfo { padding:.4rem .5rem; font-size:.72rem; display:flex; flex-direction:column; gap:.15rem; flex:1; }
+  .fInfo span { color:var(--muted); }
+  .fCard button { margin:.1rem .5rem .5rem; }
+  .sec { margin-bottom:.9rem; }
+  .sec details { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-top:.4rem; padding:.2rem .7rem; }
+  .sec summary { font-weight:700; font-size:.84rem; cursor:pointer; padding:.4rem 0; }
+  .entry { display:flex; justify-content:space-between; gap:.5rem; align-items:flex-start; padding:.35rem 0; border-top:1px solid var(--border); font-size:.84rem; white-space:pre-wrap; }
+  .warnBox { background:#fffbeb; color:#92400e; border:1px solid #fcd34d; border-radius:10px; padding:.6rem .8rem; font-size:.8rem; margin-bottom:.8rem; }
+  :root[data-theme="dark"] .warnBox { background:#3d3010; color:#fcd34d; }
   @media (max-width: 760px) {
     #app { grid-template-columns:1fr; }
     #convo { display:none; }
@@ -137,8 +166,10 @@
           <div class="av" id="cAv"></div>
           <div class="grow"><div id="cTitle"></div><div id="cSub"></div></div>
           <button class="ghost" id="btnRoomSettings" type="button" style="display:none;">⚙ Room settings</button>
+          <button class="ghost" id="btnFiles" type="button" style="display:none;">📂 Files</button>
         </div>
         <div id="msgs"></div>
+        <div id="special"></div>
         <div class="roBar" id="roBar">🔒 Only the instructor can send messages in this room.</div>
         <div class="composer" id="composer">
           <textarea id="msgInput" maxlength="1000" placeholder="Type a message…"></textarea>
@@ -234,6 +265,7 @@
     });
 
     function watchLists() {
+      watchNotices();
       const roomQ = isAdmin ? db.collection('rooms') : db.collection('rooms').where('memberIds', 'array-contains', uid);
       roomQ.onSnapshot(snap => {
         rooms.clear(); snap.forEach(d => rooms.set(d.id, d.data()));
@@ -249,7 +281,7 @@
 
     function tryOpenFromHash() {
       if (hashOpened) return;
-      const m = /^#(room|dm):(.+)$/.exec(location.hash || ''); if (!m) { hashOpened = true; return; }
+      const m = /^#(room|dm|notice|files):(.+)$/.exec(location.hash || ''); if (!m) { hashOpened = true; return; }
       const it = items().find(x => x.key === m[1] + ':' + decodeURIComponent(m[2]));
       if (it) { hashOpened = true; openChat(it); }
     }
@@ -259,6 +291,11 @@
     /* ---------- chat list ---------- */
     function items() {
       const out = [];
+      const n0 = notices[0];
+      out.push({ key: 'notice:board', type: 'notice', id: 'board', title: 'Notice board', icon: '📢',
+        last: n0 ? (n0.title || n0.text || n0.link || '') : (isAdmin ? 'Post announcements for everyone' : 'No notices yet'),
+        lastMs: noticeLastMs(), lastSender: n0 ? (n0.senderId || '') : '', pinned: true });
+      if (isAdmin) out.push({ key: 'files:all', type: 'files', id: 'all', title: 'Student files', icon: '🗂️', last: 'Exam papers, test papers, school info…', lastMs: 0, lastSender: '', pinned: true });
       rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', icon: r.icon || '', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
       if (isAdmin) {
         dms.forEach((d, id) => out.push({ key: 'dm:' + id, type: 'dm', id, title: d.studentName || 'Student', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
@@ -281,7 +318,7 @@
       }
       list.forEach(it => {
         const row = el('div', 'chatItem' + (current && current.key === it.key ? ' on' : ''));
-        const av = el('div', 'av'); avatar(av, it.title, it.type === 'room', it.icon);
+        const av = el('div', 'av'); avatar(av, it.title, it.type !== 'dm', it.icon);
         const main = el('div', 'ciMain');
         const top = el('div', 'ciTop'); top.append(el('div', 'ciTitle', it.title), el('div', 'ciTime', listTime(it.lastMs)));
         const bot = el('div', 'ciBot');
@@ -303,10 +340,18 @@
     function openChat(it) {
       if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
       current = { key: it.key, type: it.type, id: it.id, title: it.title };
+      const special = it.type === 'notice' || it.type === 'files';
       $('app').classList.add('showConvo');
       $('convoEmpty').style.display = 'none'; $('convoBox').style.display = 'flex';
       $('msgs').textContent = '';
+      $('msgs').style.display = special ? 'none' : 'flex';
+      $('special').style.display = special ? 'block' : 'none';
       renderHead();
+      if (special) {
+        if (it.type === 'notice') { buildNotices(); renderNotices(); } else renderFiles();
+        markSeen(it.key, Date.now()); renderList();
+        return;
+      }
       unsubMsgs = colRef().orderBy('createdAt').limitToLast(300).onSnapshot(snap => renderMsgs(snap), () => {
         $('msgs').textContent = ''; $('msgs').appendChild(el('div', 'empty', 'Could not load messages.'));
       });
@@ -322,12 +367,21 @@
     }
 
     function canPost() {
-      if (!current) return false;
+      if (!current || current.type === 'notice' || current.type === 'files') return false;
       if (current.type === 'dm' || isAdmin) return true;
       const r = rooms.get(current.id); return !!(r && r.studentsCanPost === true);
     }
     function renderHead() {
       let title = current.title, sub = '';
+      if (current.type === 'notice' || current.type === 'files') {
+        const isN = current.type === 'notice';
+        $('cTitle').textContent = current.title;
+        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : 'Pick a student to see their photos, papers and school info';
+        avatar($('cAv'), current.title, true, isN ? '📢' : '🗂️');
+        $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none';
+        $('composer').style.display = 'none'; $('roBar').style.display = 'none';
+        return;
+      }
       if (current.type === 'room') {
         const r = rooms.get(current.id) || {};
         title = r.name || 'Room'; current.title = title;
@@ -339,6 +393,7 @@
       $('cTitle').textContent = title; $('cSub').textContent = sub;
       avatar($('cAv'), title, current.type === 'room', current.type === 'room' ? (rooms.get(current.id) || {}).icon : '');
       $('btnRoomSettings').style.display = (isAdmin && current.type === 'room') ? 'inline-block' : 'none';
+      $('btnFiles').style.display = (isAdmin && current.type === 'dm') ? 'inline-block' : 'none';
       const ok = canPost();
       $('composer').style.display = ok ? 'flex' : 'none';
       $('roBar').style.display = ok ? 'none' : 'block';
@@ -512,6 +567,174 @@
       draw(); name.focus();
     }
 
+    /* ---------- notice board (only the instructor posts; everyone reads) ---------- */
+    let notices = [];
+    const NOTICE_KINDS = [['📢', 'Announcement'], ['🔗', 'Link'], ['🤒', 'Class update'], ['⚠️', 'Urgent']];
+    const noticeIcon = k => (NOTICE_KINDS.find(x => x[1] === k) || NOTICE_KINDS[0])[0];
+    const noticeLastMs = () => notices.reduce((m, n) => Math.max(m, tsMs(n.createdAt)), 0);
+    function watchNotices() {
+      db.collection('notices').orderBy('createdAt', 'desc').limit(60).onSnapshot(snap => {
+        notices = []; snap.forEach(d => notices.push(Object.assign({ id: d.id, ref: d.ref }, d.data({ serverTimestamps: 'estimate' }))));
+        if (current && current.type === 'notice') { renderNotices(); markSeen(current.key, Date.now()); }
+        renderList();
+      }, () => {});
+    }
+    function buildNotices() {
+      const box = $('special'); box.textContent = '';
+      if (isAdmin) {
+        const f = el('div', 'nForm'); f.appendChild(el('h4', '', '✏️ New notice'));
+        const kind = el('select'); NOTICE_KINDS.forEach(([e, n]) => kind.appendChild(new Option(e + ' ' + n, n)));
+        const title = el('input'); title.type = 'text'; title.maxLength = 80; title.placeholder = 'Title (optional) — e.g. Class postponed';
+        const text = el('textarea'); text.maxLength = 1000; text.placeholder = 'Write the notice…';
+        const link = el('input'); link.type = 'text'; link.maxLength = 500; link.placeholder = 'Link (optional) — https://…';
+        const pinBox = el('input'); pinBox.type = 'checkbox';
+        const pinLbl = el('label', 'chk'); pinLbl.append(pinBox, document.createTextNode('📌 Pin to the top'));
+        const post = el('button', 'action', 'Post notice');
+        post.onclick = async () => {
+          const t = text.value.trim(), l = link.value.trim();
+          if (!t && !l) { alert('Write a message or add a link.'); return; }
+          if (l && !/^https?:\/\//i.test(l)) { alert('The link must start with http:// or https://'); return; }
+          post.disabled = true;
+          try {
+            await db.collection('notices').add({ kind: kind.value, title: title.value.trim().slice(0, 80), text: t.slice(0, 1000), link: l.slice(0, 500), pinned: pinBox.checked, senderId: uid, senderName: myName, createdAt: TS() });
+            title.value = ''; text.value = ''; link.value = ''; pinBox.checked = false;
+          } catch (e) { alert('Could not post. Please publish the new Firestore rules first.'); }
+          post.disabled = false;
+        };
+        f.append(kind, title, text, link, pinLbl, post); box.appendChild(f);
+      }
+      box.appendChild(el('div', '')).id = 'noticeList';
+    }
+    function renderNotices() {
+      const list = $('noticeList'); if (!list) return; list.textContent = '';
+      if (!notices.length) { list.appendChild(el('div', 'empty', isAdmin ? 'No notices yet. Post your first one above.' : 'No notices yet. Your instructor will post updates here.')); return; }
+      const sorted = notices.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || tsMs(b.createdAt) - tsMs(a.createdAt));
+      sorted.forEach(n => {
+        const c = el('div', 'nCard' + (n.pinned ? ' pin' : '') + (n.kind === 'Urgent' ? ' urgent' : ''));
+        const h = el('div', 'nHead'); h.appendChild(el('span', 'nBadge', noticeIcon(n.kind) + ' ' + (n.kind || 'Announcement')));
+        if (n.pinned) h.appendChild(el('span', '', '📌 Pinned'));
+        const ms = tsMs(n.createdAt); if (ms) h.appendChild(el('span', '', dayLabel(ms) + ' · ' + hhmm(ms)));
+        c.appendChild(h);
+        if (n.title) c.appendChild(el('div', 'nTitle', n.title));
+        if (n.text) c.appendChild(el('div', 'nText', n.text));
+        if (n.link && /^https?:\/\//i.test(n.link)) { const a = el('a', 'nLink', '🔗 Open link'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; c.appendChild(a); }
+        if (isAdmin) {
+          const act = el('div', 'nAct');
+          const pin = el('button', 'ghost', n.pinned ? 'Unpin' : '📌 Pin'); pin.onclick = () => n.ref.update({ pinned: !n.pinned }).catch(() => alert('Could not update.'));
+          const del = el('button', 'ghost danger', 'Delete'); del.onclick = () => { if (confirm('Delete this notice for everyone?')) n.ref.delete().catch(() => alert('Could not delete.')); };
+          act.append(pin, del); c.appendChild(act);
+        }
+        list.appendChild(c);
+      });
+    }
+
+    /* ---------- admin: pick a student and see their photos, papers and school info ---------- */
+    let filesUid = '', filesLabel = 'All', fileData = null, filesTok = 0;
+    const FDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const FLABELS = ['All', 'Test paper', 'Time table', 'Exam dates', 'Exam portions', 'School marks', 'Other'];
+    const FSECS = [['available', '🕒 Free hours (when the child can attend)'], ['timetable', '🗓️ School time table'], ['exam', '📅 Exam dates'], ['portion', '📖 Exam portions'], ['marks', '📝 School marks']];
+    const fdate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const FLINE = {
+      available: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '),
+      timetable: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '),
+      exam: r => [fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '),
+      portion: r => r.subject + ': ' + r.text,
+      marks: r => { const p = Number(r.max) > 0 ? Math.round(Number(r.score) / Number(r.max) * 100) : null; return r.subject + ' · ' + r.score + '/' + r.max + (p !== null ? ' (' + p + '%)' : '') + (r.date ? ' · ' + fdate(r.date) : ''); }
+    };
+    const FGROUP = { available: r => r.day, timetable: r => r.day, exam: r => r.title, portion: r => r.title, marks: r => (r.note || '') + ' — ' + (r.title || '') };
+    async function fetchFile(sid, m) {
+      let s = '';
+      for (let n = 0; n < m.parts; n++) { const x = await db.collection('students').doc(sid).collection('mediaData').doc(m.id + '-' + n).get(); if (!x.exists) throw new Error('missing'); s += x.data().data; }
+      return s;
+    }
+    function blobUrl(u) {
+      const h = u.slice(0, u.indexOf(',')), bin = atob(u.slice(u.indexOf(',') + 1)), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([arr], { type: (/data:([^;]+)/.exec(h) || [])[1] || 'application/octet-stream' }));
+    }
+    function showFile(m, data) {
+      const ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;padding:1rem;';
+      const close = el('button', '', '✕ Close'); close.type = 'button'; close.style.cssText = 'position:absolute;top:.8rem;right:.8rem;background:#fff;border:none;border-radius:8px;padding:.5rem .9rem;font-weight:700;cursor:pointer;';
+      close.onclick = () => ov.remove();
+      if (/^image\//.test(m.mime)) { const i = el('img'); i.src = data; i.style.cssText = 'max-width:100%;max-height:85vh;border-radius:8px;background:#fff;'; ov.append(close, i); }
+      else { const l = el('a', '', '📄 Open ' + (m.name || 'file')); l.href = blobUrl(data); l.target = '_blank'; l.rel = 'noopener'; l.style.cssText = 'background:#fff;color:#0057ff;font-weight:700;padding:.9rem 1.3rem;border-radius:10px;text-decoration:none;'; ov.append(close, l); }
+      ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
+    }
+    async function renderFiles() {
+      const box = $('special'); box.textContent = '';
+      let all; try { all = await loadStudents(); } catch (e) { box.appendChild(el('div', 'empty', 'Could not load students.')); return; }
+      const top = el('div', 'fTop'); top.appendChild(el('h4', '', '🗂️ Choose a student'));
+      const sel = el('select'); sel.appendChild(new Option('Select a student…', ''));
+      all.forEach(x => sel.appendChild(new Option(x.name + (x.studentId ? ' — ' + x.studentId : ''), x.id)));
+      sel.value = filesUid;
+      const body = el('div');
+      sel.onchange = () => { filesUid = sel.value; filesLabel = 'All'; loadFiles(body); };
+      top.appendChild(sel); box.append(top, body); loadFiles(body);
+    }
+    async function loadFiles(body) {
+      const tok = ++filesTok, sid = filesUid; body.textContent = ''; fileData = null;
+      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to see everything they and their parents have sent: test papers, time tables, exam dates, portions and school marks.')); return; }
+      body.appendChild(el('div', 'empty', 'Loading…'));
+      let media = [], rows = [], schoolErr = '';
+      try { const m = await db.collection('students').doc(sid).collection('media').get(); media = m.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); }
+      catch (e) { schoolErr = 'Could not load photos / files: ' + (e.message || e); }
+      try { const s = await db.collection('students').doc(sid).collection('school').get(); rows = s.docs.map(d => ({ id: d.id, ...d.data() })); }
+      catch (e) { schoolErr = (schoolErr ? schoolErr + ' ' : '') + 'Could not load school info: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
+      if (tok !== filesTok) return;
+      fileData = { sid, media, rows, schoolErr }; drawFiles(body);
+    }
+    function drawFiles(body) {
+      const { sid, media, rows, schoolErr } = fileData; body.textContent = '';
+      if (schoolErr) body.appendChild(el('div', 'warnBox', schoolErr));
+      if (!media.length && !rows.length && !schoolErr) { body.appendChild(el('div', 'empty', 'Nothing added by this student or parent yet.')); return; }
+      if (media.length) {
+        const sec = el('div', 'sec'); sec.appendChild(el('h4', '', '📷 Photos & files sent (' + media.length + ')'));
+        const chips = el('div', 'chips'); chips.style.marginTop = '.4rem';
+        FLABELS.forEach(lb => {
+          const n = lb === 'All' ? media.length : media.filter(m => m.label === lb).length; if (lb !== 'All' && !n) return;
+          const b = el('button', 'ghost' + (filesLabel === lb ? ' on' : ''), lb + ' (' + n + ')'); b.type = 'button';
+          b.onclick = () => { filesLabel = lb; drawFiles(body); }; chips.appendChild(b);
+        });
+        sec.appendChild(chips);
+        const grid = el('div', 'fGrid');
+        media.filter(m => filesLabel === 'All' || m.label === filesLabel).forEach(m => {
+          const card = el('div', 'fCard'), th = el('div', 'fTh');
+          if (m.thumb) { const i = el('img'); i.src = m.thumb; th.appendChild(i); } else th.textContent = '📄';
+          th.onclick = async () => { try { th.style.opacity = .5; showFile(m, await fetchFile(sid, m)); } catch (e) { alert('Could not open this file.'); } th.style.opacity = 1; };
+          const info = el('div', 'fInfo'); info.appendChild(el('strong', '', m.label + (m.subject ? ' · ' + m.subject : '')));
+          info.appendChild(el('span', '', m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''));
+          if (m.note) info.appendChild(el('span', '', m.note));
+          const del = el('button', 'ghost danger', 'Delete');
+          del.onclick = async () => {
+            if (!confirm('Delete this file from the server?')) return;
+            try { const stu = db.collection('students').doc(sid); for (let n = 0; n < m.parts; n++) await stu.collection('mediaData').doc(m.id + '-' + n).delete(); await stu.collection('media').doc(m.id).delete(); loadFiles(body); } catch (e) { alert('Could not delete.'); }
+          };
+          card.append(th, info, del); grid.appendChild(card);
+        });
+        sec.appendChild(grid); body.appendChild(sec);
+      }
+      FSECS.forEach(([k, title]) => {
+        const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
+        const sec = el('div', 'sec'); sec.appendChild(el('h4', '', title + ' (' + mine.length + ')'));
+        const groups = new Map();
+        mine.forEach(r => { const g = FGROUP[k](r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+        let names = [...groups.keys()];
+        names = (k === 'available' || k === 'timetable') ? names.sort((a, b) => FDAYS.indexOf(a) - FDAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
+        names.forEach(g => {
+          const det = el('details'); det.open = true; det.appendChild(el('summary', '', g));
+          groups.get(g).sort((a, b) => String(a.date || a.start || '').localeCompare(String(b.date || b.start || ''))).forEach(r => {
+            const item = el('div', 'entry'); item.appendChild(el('span', '', FLINE[k](r)));
+            const del = el('button', 'ghost danger', 'Delete');
+            del.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(sid).collection('school').doc(r.id).delete(); loadFiles(body); } catch (e) { alert('Could not delete.'); } };
+            item.appendChild(del); det.appendChild(item);
+          });
+          sec.appendChild(det);
+        });
+        body.appendChild(sec);
+      });
+    }
+
     /* ---------- wiring ---------- */
     function wireUi() {
       $('btnSend').onclick = send;
@@ -524,6 +747,7 @@
       $('btnNewRoom').onclick = () => roomEditor(null);
       $('btnNewDm').onclick = pickStudentForDm;
       $('btnRoomSettings').onclick = () => { if (current && current.type === 'room') roomEditor(current.id); };
+      $('btnFiles').onclick = () => { if (current && current.type === 'dm') { filesUid = current.id; openChat({ key: 'files:all', type: 'files', id: 'all', title: 'Student files' }); } };
     }
   })();
   </script>

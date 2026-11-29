@@ -7,6 +7,8 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+const { getMessaging } = require('firebase-admin/messaging');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 
 initializeApp();
 const db = getFirestore();
@@ -174,4 +176,137 @@ exports.deleteClassSession = onCall(OPTS, async (request) => {
   }
   await db.recursiveDelete(ref);
   return { ok: true };
+});
+
+
+/* ---------------- chat notifications: push a new room / private message to the other people ---------------- */
+async function tokensFor(collection, uids) {
+  const out = [];
+  for (const uid of uids) {
+    const snap = await db.collection(collection).doc(uid).collection('devices').get();
+    snap.forEach(d => { const t = d.data().token; if (t) out.push({ token: t, ref: d.ref }); });
+  }
+  return out;
+}
+
+async function pushTo({ studentIds, notifyAdmins, senderId, title, body, tag, link, chatKey }) {
+  const targets = [];
+  const sIds = (studentIds || []).filter(id => id && id !== senderId);
+  if (sIds.length) targets.push(...await tokensFor('students', sIds));
+  if (notifyAdmins) {
+    const admins = await db.collection('admins').get();
+    const aIds = admins.docs.map(d => d.id).filter(id => id !== senderId);
+    if (aIds.length) targets.push(...await tokensFor('admins', aIds));
+  }
+  if (!targets.length) return;
+  const data = { title: String(title).slice(0, 60), body: String(body || '').slice(0, 120), tag: tag || 'coradix', link: link || 'dashboard.html' };
+  if (chatKey) data.chatKey = chatKey;
+  const res = await getMessaging().sendEach(targets.map(t => ({ token: t.token, data, webpush: { headers: { Urgency: 'high' } } })));
+  // Remove phones that no longer exist so the list stays clean.
+  await Promise.all(res.responses.map((r, i) => {
+    const code = r.error && r.error.code;
+    return (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token')
+      ? targets[i].ref.delete().catch(() => {}) : null;
+  }));
+}
+
+function pushChat(o) {
+  return pushTo({ studentIds: o.studentIds, notifyAdmins: o.notifyAdmins, senderId: o.senderId, title: o.title, body: o.body,
+                  tag: 'chat-' + o.chatKey, link: 'chat.html#' + o.chatKey, chatKey: o.chatKey });
+}
+
+const CHAT_OPTS = { region: 'asia-south2', maxInstances: 10 };
+
+exports.notifyRoomMessage = onDocumentCreated(Object.assign({ document: 'rooms/{roomId}/messages/{msgId}' }, CHAT_OPTS), async (event) => {
+  const m = event.data && event.data.data(); if (!m) return;
+  const room = await db.collection('rooms').doc(event.params.roomId).get();
+  if (!room.exists) return;
+  const r = room.data();
+  const icon = r.icon ? r.icon + ' ' : '';
+  await pushChat({
+    studentIds: r.memberIds || [], notifyAdmins: m.role !== 'instructor', senderId: m.senderId,
+    title: icon + (r.name || 'Room'), body: (m.senderName || 'Someone') + ': ' + (m.text || ''), chatKey: 'room:' + event.params.roomId
+  });
+});
+
+exports.notifyDmMessage = onDocumentCreated(Object.assign({ document: 'dms/{dmId}/messages/{msgId}' }, CHAT_OPTS), async (event) => {
+  const m = event.data && event.data.data(); if (!m) return;
+  const dmId = event.params.dmId;
+  if (m.role === 'instructor') {
+    await pushChat({ studentIds: [dmId], notifyAdmins: false, senderId: m.senderId, title: 'Instructor (private)', body: m.text || '', chatKey: 'dm:' + dmId });
+  } else {
+    await pushChat({ studentIds: [], notifyAdmins: true, senderId: m.senderId, title: m.senderName || 'Student', body: m.text || '', chatKey: 'dm:' + dmId });
+  }
+});
+
+
+/* ---------------- admin notifications: slot requests, cancellations, suggestions, school info ---------------- */
+const dayText = d => { try { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch (e) { return d || ''; } };
+const slotText = s => [dayText(s.date), s.start && s.end ? s.start + '–' + s.end : s.start].filter(Boolean).join(' ');
+
+exports.notifyClassRequest = onDocumentCreated(Object.assign({ document: 'students/{uid}/sessions/{sid}' }, CHAT_OPTS), async (event) => {
+  const s = event.data && event.data.data(); if (!s || s.status !== 'requested') return;
+  await pushTo({ notifyAdmins: true, title: '📅 New class request', body: (s.studentName || 'A student') + ' requested ' + slotText(s),
+                 tag: 'req-' + event.params.sid, link: 'admin.html' });
+});
+
+exports.notifyClassChange = onDocumentUpdated(Object.assign({ document: 'students/{uid}/sessions/{sid}' }, CHAT_OPTS), async (event) => {
+  const b = event.data.before.data(), a = event.data.after.data();
+  if (!b || !a || b.status === a.status) return;
+  const uid = event.params.uid, sid = event.params.sid;
+  if ((a.status === 'cancelled' || a.status === 'postponed') && a.cancelledBy !== 'admin') {
+    await pushTo({ notifyAdmins: true, title: a.status === 'cancelled' ? '❌ Class cancelled' : '⏭️ Class postponed',
+                   body: (a.studentName || 'A student') + ' · ' + slotText(a) + (a.reason ? ' · ' + a.reason : ''), tag: 'chg-' + sid, link: 'admin.html' });
+  } else if (a.status === 'confirmed') {
+    await pushTo({ studentIds: [uid], title: '✅ Class confirmed', body: (a.subject || 'Your class') + ' · ' + slotText(a), tag: 'conf-' + sid, link: 'dashboard.html' });
+  } else if (a.status === 'declined') {
+    await pushTo({ studentIds: [uid], title: 'Class request update', body: 'Your request for ' + slotText(a) + ' could not be confirmed. Please pick another time.', tag: 'conf-' + sid, link: 'dashboard.html' });
+  }
+});
+
+exports.notifyGroupJoin = onDocumentUpdated(Object.assign({ document: 'availability/{slotId}' }, CHAT_OPTS), async (event) => {
+  const b = event.data.before.data() || {}, a = event.data.after.data() || {};
+  if (!a.group) return;
+  const bj = b.joinedIds || [], aj = a.joinedIds || [];
+  const joined = aj.filter(x => !bj.includes(x)), left = bj.filter(x => !aj.includes(x));
+  const nm = id => (a.allowedNames && a.allowedNames[id]) || 'A student';
+  for (const id of joined) await pushTo({ notifyAdmins: true, title: '👥 Joined group class', body: nm(id) + ' · ' + slotText(a), tag: 'grp-' + event.params.slotId, link: 'admin.html' });
+  for (const id of left) await pushTo({ notifyAdmins: true, title: '👋 Left group class', body: nm(id) + ' · ' + slotText(a), tag: 'grp-' + event.params.slotId, link: 'admin.html' });
+});
+
+exports.notifySuggestion = onDocumentCreated(Object.assign({ document: 'students/{uid}/suggestions/{sid}' }, CHAT_OPTS), async (event) => {
+  const s = event.data && event.data.data(); if (!s) return;
+  await pushTo({ notifyAdmins: true, title: '💡 New suggestion', body: (s.studentName || 'A student') + ': ' + (s.text || ''), tag: 'sug-' + event.params.sid, link: 'admin.html' });
+});
+
+const SCHOOL_LABEL = { timetable: 'school time table', exam: 'exam dates', portion: 'exam portions', marks: 'school marks', available: 'free hours' };
+exports.notifySchoolInfo = onDocumentCreated(Object.assign({ document: 'students/{uid}/school/{docId}' }, CHAT_OPTS), async (event) => {
+  const s = event.data && event.data.data(); if (!s) return;
+  const st = await db.collection('students').doc(event.params.uid).get();
+  const name = (st.exists && st.data().name) || 'A student';
+  await pushTo({ notifyAdmins: true, senderId: event.params.uid, title: '🏫 School info updated', body: name + ' added ' + (SCHOOL_LABEL[s.kind] || 'info'),
+                 tag: 'school-' + event.params.uid + '-' + s.kind, link: 'admin.html' });
+});
+
+exports.notifyMedia = onDocumentCreated(Object.assign({ document: 'students/{uid}/media/{mid}' }, CHAT_OPTS), async (event) => {
+  const m = event.data && event.data.data(); if (!m) return;
+  const st = await db.collection('students').doc(event.params.uid).get();
+  const name = (st.exists && st.data().name) || 'A student';
+  await pushTo({ notifyAdmins: true, senderId: event.params.uid, title: '📷 New photo / file', body: name + ' sent: ' + m.label + (m.subject ? ' · ' + m.subject : ''),
+                 tag: 'media-' + event.params.uid + '-' + m.label, link: 'admin.html' });
+});
+
+/* ---------------- notice board: push every new notice to all students ---------------- */
+exports.notifyNotice = onDocumentCreated(Object.assign({ document: 'notices/{nid}' }, CHAT_OPTS), async (event) => {
+  const n = event.data && event.data.data(); if (!n) return;
+  const students = await db.collection('students').get();
+  const ids = students.docs.map(d => d.id);
+  if (!ids.length) return;
+  const icon = { Announcement: '📢', Link: '🔗', 'Class update': '🤒', Urgent: '⚠️' }[n.kind] || '📢';
+  await pushTo({
+    studentIds: ids, senderId: n.senderId,
+    title: icon + ' ' + (n.title || 'New notice'),
+    body: n.text || n.link || 'Open the notice board',
+    tag: 'notice-' + event.params.nid, link: 'chat.html#notice:board', chatKey: 'notice:board'
+  });
 });
