@@ -57,7 +57,14 @@
   #convoEmpty { margin:auto; color:var(--muted); text-align:center; padding:1rem; font-size:.9rem; }
   #convoBox { display:none; flex:1 1 auto; flex-direction:column; min-height:0; }
   .cHead { padding:.6rem .8rem; display:flex; align-items:center; gap:.7rem; border-bottom:1px solid var(--border); background:var(--card); }
+  .cHead { position:relative; }
   .cHead .grow { flex:1; min-width:0; }
+  .cHead .grow > div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #btnMore { flex:0 0 auto; font-size:1.3rem; line-height:1; padding:.35rem .7rem; }
+  .cMenu { position:absolute; right:.6rem; top:calc(100% - .2rem); z-index:35; background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.25); padding:.35rem; display:flex; flex-direction:column; gap:.1rem; min-width:200px; }
+  .cMenu button { display:block; width:100%; text-align:left; border:none; background:none; border-radius:8px; padding:.7rem .8rem; font-size:.9rem; font-weight:600; white-space:nowrap; cursor:pointer; color:var(--ink); }
+  .cMenu button:hover { background:var(--bg-soft); }
+  .cMenu button.danger { color:#dc2626; }
   #cTitle { font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   #cSub { font-size:.73rem; color:var(--muted); }
   #btnBack { display:none; background:none; border:none; font-size:1.3rem; cursor:pointer; color:var(--ink); padding:0 .2rem; }
@@ -182,10 +189,13 @@
           <button id="btnBack" type="button" title="Back to chats">←</button>
           <div class="av" id="cAv"></div>
           <div class="grow"><div id="cTitle"></div><div id="cSub"></div></div>
+          <button class="ghost" id="btnMore" type="button" style="display:none;" aria-label="More">⋮</button>
+          <div class="cMenu" id="cMenu" style="display:none;">
           <button class="ghost" id="btnRoomSettings" type="button" style="display:none;">⚙ Room settings</button>
           <button class="ghost" id="btnFiles" type="button" style="display:none;">📂 Files</button>
           <button class="ghost" id="btnDl" type="button" style="display:none;" title="Download every photo, voice note and file in this chat">⬇️ Download media</button>
           <button class="ghost danger" id="btnClear" type="button" style="display:none;" title="Delete everything in this chat">🗑 Clear chat</button>
+          </div>
         </div>
         <div id="msgs"></div>
         <div id="special"></div>
@@ -451,6 +461,11 @@
       if (current.type === 'dm' || current.type === 'test' || isAdmin) return true;
       const r = rooms.get(current.id); return !!(r && r.studentsCanPost === true);
     }
+    function syncMore() {
+      const any = ['btnRoomSettings', 'btnFiles', 'btnDl', 'btnClear'].some(id => $(id).style.display !== 'none');
+      $('btnMore').style.display = any ? 'inline-block' : 'none';
+      if (!any) $('cMenu').style.display = 'none';
+    }
     function renderHead() {
       let title = current.title, sub = '';
       if (['notice', 'files', 'school'].includes(current.type)) {
@@ -458,7 +473,7 @@
         $('cTitle').textContent = current.title;
         $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add your time table, exam portions and free hours — your instructor can see them' : 'Pick a student to see their photos, papers and school info';
         avatar($('cAv'), current.title, true, isN ? '📢' : isS ? '🏫' : '🗂️');
-        $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none'; $('btnDl').style.display = 'none'; $('btnClear').style.display = 'none';
+        $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none'; $('btnDl').style.display = 'none'; $('btnClear').style.display = 'none'; syncMore();
         $('composer').style.display = 'none'; $('roBar').style.display = 'none';
         return;
       }
@@ -478,6 +493,7 @@
       $('btnRoomSettings').style.display = (isAdmin && current.type === 'room') ? 'inline-block' : 'none';
       $('btnFiles').style.display = (isAdmin && (current.type === 'dm' || current.type === 'test')) ? 'inline-block' : 'none';
       $('btnDl').style.display = $('btnClear').style.display = isAdmin ? 'inline-block' : 'none';
+      syncMore();
       const ok = canPost();
       $('composer').style.display = ok ? 'flex' : 'none';
       $('roBar').style.display = ok ? 'none' : 'block';
@@ -1183,6 +1199,9 @@
       });
       $('btnMenu').onclick = e => { e.stopPropagation(); const mp = $('menuPanel'); if (mp.style.display === 'none') { buildMenu(); mp.style.display = 'flex'; } else mp.style.display = 'none'; };
       document.addEventListener('click', e => { const mp = $('menuPanel'); if (mp && mp.style.display !== 'none' && !mp.contains(e.target)) mp.style.display = 'none'; });
+      $('btnMore').onclick = e => { e.stopPropagation(); const mn = $('cMenu'); mn.style.display = mn.style.display === 'none' ? 'flex' : 'none'; };
+      $('cMenu').addEventListener('click', () => { $('cMenu').style.display = 'none'; });
+      document.addEventListener('click', e => { const mn = $('cMenu'); if (mn && mn.style.display !== 'none' && !mn.contains(e.target)) mn.style.display = 'none'; });
       $('btnDl').onclick = downloadChatMedia;
       $('btnClear').onclick = clearChat;
       $('btnAttach').onclick = () => { if (current && canPost()) $('fileIn').click(); };
