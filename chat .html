@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>Chats — CoRadix Academy</title>
+<link rel="icon" type="image/jpeg" href="Favicon.jpeg" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1c1c1e; --muted:#6b7280; --border:#e5e7eb; --blue:#0057ff; --blue-light:#e8efff; --bg-soft:#f5f7fa; --card:#fff; --accent:#8b5cf6; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { font-family:'Inter',sans-serif; background:var(--bg-soft); color:var(--ink); display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; }
+  header { padding:.7rem 1.1rem; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex:0 0 auto; }
+  header h2 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.2rem; }
+  #logoutBtn { background:none; border:1px solid var(--border); border-radius:6px; padding:.45rem .9rem; font-size:.8rem; font-weight:600; cursor:pointer; color:var(--ink); font-family:inherit; }
+  button { font-family:inherit; }
+  button.action { background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; border:none; border-radius:10px; padding:.6rem 1.1rem; font-weight:700; font-size:.86rem; cursor:pointer; }
+  button.action:disabled { opacity:.55; cursor:not-allowed; }
+  button.ghost { background:var(--card); color:var(--ink); border:1px solid var(--border); border-radius:10px; padding:.45rem .8rem; font-weight:600; font-size:.78rem; cursor:pointer; }
+  button.ghost.on { border-color:var(--blue); color:var(--blue); background:var(--blue-light); }
+  button.danger { color:#b91c1c; }
+
+  .gate { margin:auto; text-align:center; padding:2rem 1.2rem; max-width:420px; }
+  .gate h3 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.3rem; margin-bottom:.5rem; }
+  .gate p { color:var(--muted); font-size:.9rem; line-height:1.55; }
+
+  #app { display:none; flex:1 1 auto; min-height:0; grid-template-columns:340px minmax(0,1fr); }
+  #sidebar { border-right:1px solid var(--border); background:var(--card); display:flex; flex-direction:column; min-height:0; }
+  .sbTop { position:relative; padding:.7rem; display:flex; flex-direction:column; gap:.5rem; border-bottom:1px solid var(--border); }
+  .sbTop input { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; }
+  .sbRow { display:flex; gap:.4rem; flex-wrap:wrap; }
+  #btnMenu { position:relative; font-size:1.25rem; padding:.3rem .7rem; line-height:1.2; flex:0 0 auto; }
+  #btnMenu .dot { position:absolute; top:3px; right:3px; width:9px; height:9px; }
+  .menuPanel { position:absolute; top:3.4rem; left:.7rem; right:.7rem; z-index:40; background:var(--card); border:1px solid var(--border); border-radius:12px; box-shadow:0 10px 28px rgba(0,0,0,.2); padding:.35rem; display:flex; flex-direction:column; }
+  .menuItem { display:flex; align-items:center; gap:.65rem; padding:.65rem .7rem; border-radius:8px; cursor:pointer; font-size:.9rem; font-weight:600; }
+  .menuItem:hover { background:var(--bg-soft); }
+  .menuItem .dot { margin-left:auto; }
+  .menuSep { height:1px; background:var(--border); margin:.25rem .3rem; }
+  #chatList { flex:1 1 auto; overflow-y:auto; }
+  .chatItem { display:flex; gap:.7rem; padding:.7rem .8rem; cursor:pointer; border-bottom:1px solid var(--border); align-items:center; }
+  .chatItem:hover { background:var(--bg-soft); }
+  .chatItem.on { background:var(--blue-light); }
+  .av { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:#fff; font-weight:700; flex:0 0 auto; font-size:1rem; }
+  .av.emo { font-size:1.35rem; }
+  .ciMain { flex:1; min-width:0; }
+  .ciTop { display:flex; justify-content:space-between; gap:.4rem; align-items:baseline; }
+  .ciTitle { font-weight:700; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ciTime { font-size:.68rem; color:var(--muted); flex:0 0 auto; }
+  .ciBot { display:flex; justify-content:space-between; gap:.4rem; align-items:center; }
+  .ciLast { font-size:.78rem; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--blue); flex:0 0 auto; }
+  .empty { color:var(--muted); font-size:.82rem; text-align:center; padding:1.4rem .8rem; line-height:1.5; }
+
+  #convo { display:flex; flex-direction:column; min-height:0; min-width:0; }
+  #convoEmpty { margin:auto; color:var(--muted); text-align:center; padding:1rem; font-size:.9rem; }
+  #convoBox { display:none; flex:1 1 auto; flex-direction:column; min-height:0; }
+  .cHead { padding:.6rem .8rem; display:flex; align-items:center; gap:.7rem; border-bottom:1px solid var(--border); background:var(--card); }
+  .cHead .grow { flex:1; min-width:0; }
+  #cTitle { font-weight:700; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #cSub { font-size:.73rem; color:var(--muted); }
+  #btnBack { display:none; background:none; border:none; font-size:1.3rem; cursor:pointer; color:var(--ink); padding:0 .2rem; }
+  #msgs { flex:1 1 auto; overflow-y:auto; padding:.8rem; display:flex; flex-direction:column; gap:.3rem; }
+  .row { display:flex; }
+  .row.mine { justify-content:flex-end; }
+  .bub { max-width:min(78%,520px); padding:.45rem .7rem; border-radius:14px; font-size:.88rem; line-height:1.42; word-break:break-word; position:relative; background:var(--card); border:1px solid var(--border); }
+  .row.mine .bub { background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; border-color:transparent; }
+  .bub .who { font-size:.72rem; font-weight:700; color:var(--blue); margin-bottom:.1rem; }
+  .bub .tag { font-size:.62rem; font-weight:700; background:var(--blue-light); color:var(--blue); border-radius:999px; padding:.05rem .4rem; margin-left:.3rem; }
+  .bub .t { white-space:pre-wrap; }
+  .bub .tm { font-size:.62rem; opacity:.65; text-align:right; margin-top:.1rem; }
+  .bub .del { background:none; border:none; cursor:pointer; color:inherit; opacity:.55; font-size:.7rem; margin-left:.4rem; }
+  .dateSep { align-self:center; font-size:.7rem; color:var(--muted); background:var(--card); border:1px solid var(--border); border-radius:999px; padding:.1rem .7rem; margin:.5rem 0; }
+  .roBar { display:none; background:#fffbeb; color:#92400e; font-size:.78rem; font-weight:600; padding:.55rem .8rem; border-top:1px solid var(--border); text-align:center; }
+  :root[data-theme="dark"] .roBar { background:#3d3010; color:#fcd34d; }
+  .composer { flex:0 0 auto; border-top:1px solid var(--border); padding:.6rem; display:flex; gap:.4rem; align-items:flex-end; background:var(--card); }
+  .composer textarea { flex:1; resize:none; height:2.6rem; max-height:7rem; border:1.5px solid var(--border); border-radius:12px; padding:.6rem .8rem; font-family:inherit; font-size:.88rem; outline:none; }
+  .composer textarea:focus { border-color:var(--blue); }
+
+  .ov { position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:50; padding:.8rem; }
+  .modal { background:var(--card); border-radius:14px; width:min(520px,100%); max-height:92vh; display:flex; flex-direction:column; padding:1rem; gap:.6rem; }
+  .modal h3 { font-family:'DM Serif Display',serif; font-weight:400; font-size:1.2rem; }
+  .modal label { font-size:.78rem; font-weight:700; }
+  .modal input[type=text], .modal select { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; }
+  .mlist { overflow-y:auto; border:1px solid var(--border); border-radius:10px; max-height:36vh; min-height:90px; }
+  .mrow { display:flex; gap:.6rem; align-items:center; padding:.45rem .7rem; border-bottom:1px solid var(--border); font-size:.84rem; cursor:pointer; }
+  .mrow small { color:var(--muted); display:block; font-size:.72rem; }
+  .mrow input { width:auto; }
+  .mbtns { display:flex; gap:.5rem; justify-content:flex-end; flex-wrap:wrap; }
+  .chk { display:flex; gap:.5rem; align-items:center; font-size:.84rem; font-weight:600; }
+  .chk input { width:auto; }
+
+  .emoRow { display:flex; gap:.5rem; align-items:center; }
+  .emoPrev { width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:1.5rem; flex:0 0 auto; background:var(--bg-soft); border:1px solid var(--border); }
+  .emoRow input { flex:1; }
+  .emoGrid { display:grid; grid-template-columns:repeat(8,1fr); gap:.25rem; }
+  .emoGrid button { background:var(--bg-soft); border:1px solid transparent; border-radius:8px; font-size:1.25rem; padding:.3rem 0; cursor:pointer; }
+  .emoGrid button.on { border-color:var(--blue); background:var(--blue-light); }
+  .push-banner { display:flex; align-items:center; justify-content:space-between; gap:.6rem; background:var(--blue-light); color:var(--blue); border:1px solid var(--border); border-radius:10px; padding:.55rem .7rem; font-size:.78rem; font-weight:600; }
+  .push-banner button { background:var(--blue); color:#fff; border:none; border-radius:7px; padding:.4rem .8rem; font-size:.76rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+  .push-banner button:disabled { opacity:.6; }
+
+  #special { display:none; flex:1 1 auto; overflow-y:auto; min-height:0; padding:.8rem; }
+  .nForm, .fTop { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:.8rem; display:flex; flex-direction:column; gap:.5rem; margin-bottom:.8rem; }
+  .nForm input[type=text], .nForm select, .nForm textarea, .fTop select { width:100%; border:1.5px solid var(--border); border-radius:10px; padding:.5rem .7rem; font-family:inherit; font-size:.85rem; outline:none; background:var(--card); color:var(--ink); }
+  .nForm textarea { resize:vertical; min-height:4.5rem; }
+  .nForm .two { display:grid; grid-template-columns:1fr 1fr; gap:.5rem; }
+  .nForm h4, .sec h4 { font-size:.85rem; font-weight:700; }
+  .nCard { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:.8rem .9rem; margin-bottom:.6rem; display:flex; flex-direction:column; gap:.35rem; }
+  .nCard.pin { border-color:var(--accent); }
+  .nCard.urgent { border-color:#dc2626; }
+  .nHead { display:flex; align-items:center; gap:.4rem; flex-wrap:wrap; font-size:.7rem; color:var(--muted); }
+  .nBadge { font-weight:700; font-size:.68rem; background:var(--blue-light); color:var(--blue); border-radius:999px; padding:.1rem .55rem; }
+  .nTitle { font-weight:700; font-size:.95rem; }
+  .nText { white-space:pre-wrap; font-size:.88rem; line-height:1.5; word-break:break-word; }
+  .nLink { align-self:flex-start; background:linear-gradient(135deg,var(--blue),var(--accent)); color:#fff; text-decoration:none; font-weight:700; font-size:.8rem; border-radius:9px; padding:.45rem .9rem; }
+  .nAct { display:flex; gap:.4rem; margin-top:.2rem; }
+  .chips { display:flex; gap:.35rem; flex-wrap:wrap; margin-bottom:.6rem; }
+  .fGrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(135px,1fr)); gap:.6rem; margin-bottom:1rem; }
+  .fCard { border:1px solid var(--border); border-radius:10px; overflow:hidden; background:var(--card); display:flex; flex-direction:column; }
+  .fTh { height:100px; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; font-size:2rem; cursor:pointer; }
+  .fTh img { width:100%; height:100%; object-fit:cover; }
+  .fInfo { padding:.4rem .5rem; font-size:.72rem; display:flex; flex-direction:column; gap:.15rem; flex:1; }
+  .fInfo span { color:var(--muted); }
+  .fCard button { margin:.1rem .5rem .5rem; }
+  .sec { margin-bottom:.9rem; }
+  .sec details { background:var(--card); border:1px solid var(--border); border-radius:10px; margin-top:.4rem; padding:.2rem .7rem; }
+  .sec summary { font-weight:700; font-size:.84rem; cursor:pointer; padding:.4rem 0; }
+  .entry { display:flex; justify-content:space-between; gap:.5rem; align-items:flex-start; padding:.35rem 0; border-top:1px solid var(--border); font-size:.84rem; white-space:pre-wrap; }
+  .warnBox { background:#fffbeb; color:#92400e; border:1px solid #fcd34d; border-radius:10px; padding:.6rem .8rem; font-size:.8rem; margin-bottom:.8rem; }
+  :root[data-theme="dark"] .warnBox { background:#3d3010; color:#fcd34d; }
+  .mBlock { display:flex; flex-direction:column; gap:.35rem; align-items:flex-start; }
+  .mImg { width:200px; max-width:100%; min-height:70px; border-radius:10px; overflow:hidden; background:var(--bg-soft); display:flex; align-items:center; justify-content:center; font-size:2rem; cursor:pointer; }
+  .mImg img { width:100%; display:block; }
+  .mPlay, .mFile, .mSave { background:var(--bg-soft); color:var(--ink); border:1px solid var(--border); border-radius:10px; padding:.45rem .8rem; font-size:.82rem; font-weight:600; cursor:pointer; text-align:left; }
+  .mSave { font-size:.7rem; padding:.25rem .6rem; }
+  .bub audio { max-width:100%; height:38px; }
+  .composer .ghost { padding:.5rem .6rem; font-size:1rem; height:2.6rem; }
+  .recDot { color:#dc2626; font-weight:700; font-size:1rem; }
+  .pvImg { max-width:100%; max-height:46vh; border-radius:10px; align-self:center; }
+  .modal input[type=text].sm, .modal select.sm { margin-bottom:.2rem; }
+  @media (max-width: 760px) {
+    #app { grid-template-columns:1fr; }
+    #convo { display:none; }
+    #app.showConvo #sidebar { display:none; }
+    #app.showConvo #convo { display:flex; }
+    #btnBack { display:inline-block; }
+  }
+</style>
+<link rel="stylesheet" href="theme.css" />
+</head>
+<body>
+  <header>
+    <h2>💬 Chats</h2>
+    <button id="logoutBtn" type="button">← Back</button>
+  </header>
+
+  <div id="gate" class="gate"><p>Loading…</p></div>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div class="sbTop">
+        <div class="sbRow" style="flex-wrap:nowrap;align-items:center;">
+          <button class="ghost" id="btnMenu" type="button" aria-label="Menu" title="Menu">☰<span class="dot" id="menuDot" style="display:none;"></span></button>
+          <input id="search" type="text" placeholder="Search chats" style="flex:1;min-width:0;" />
+        </div>
+        <div class="menuPanel" id="menuPanel" style="display:none;"></div>
+        <div class="sbRow" id="filters">
+          <button class="ghost on" data-f="all" type="button">All</button>
+          <button class="ghost" data-f="room" type="button">Rooms</button>
+          <button class="ghost" data-f="dm" type="button">Private</button>
+        </div>
+      </div>
+      <div id="chatList"></div>
+    </aside>
+
+    <section id="convo">
+      <div id="convoEmpty">Select a chat to start messaging.</div>
+      <div id="convoBox">
+        <div class="cHead">
+          <button id="btnBack" type="button" title="Back to chats">←</button>
+          <div class="av" id="cAv"></div>
+          <div class="grow"><div id="cTitle"></div><div id="cSub"></div></div>
+          <button class="ghost" id="btnRoomSettings" type="button" style="display:none;">⚙ Room settings</button>
+          <button class="ghost" id="btnFiles" type="button" style="display:none;">📂 Files</button>
+          <button class="ghost" id="btnDl" type="button" style="display:none;" title="Download every photo, voice note and file in this chat">⬇️ Download media</button>
+          <button class="ghost danger" id="btnClear" type="button" style="display:none;" title="Delete everything in this chat">🗑 Clear chat</button>
+        </div>
+        <div id="msgs"></div>
+        <div id="special"></div>
+        <div class="roBar" id="roBar">🔒 Only the instructor can send messages in this room.</div>
+        <div class="composer" id="composer">
+          <button class="ghost" id="btnAttach" type="button" title="Send a photo or file">📎</button>
+          <button class="ghost" id="btnMic" type="button" title="Record a voice message">🎤</button>
+          <input type="file" id="fileIn" style="display:none" accept="image/*,.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+          <textarea id="msgInput" maxlength="1000" placeholder="Type a message…"></textarea>
+          <button class="action" id="btnSend" type="button">Send</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-functions-compat.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-messaging-compat.js"></script>
+  <script src="theme.js"></script>
+  <script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+    const TS = () => firebase.firestore.FieldValue.serverTimestamp();
+    const tsMs = t => (t && t.toMillis) ? t.toMillis() : 0;
+
+    let uid = null, isAdmin = false, myName = '', started = false, backHref = 'dashboard.html';
+    const rooms = new Map(), dms = new Map(), tests = new Map();
+    let pendingDm = null, studentsCache = null, hashOpened = false;
+    let current = null, unsubMsgs = null, filter = 'all', query = '';
+
+    $('logoutBtn').onclick = () => { location.href = backHref; };
+
+    function gate(title, text) {
+      $('app').style.display = 'none';
+      const g = $('gate'); g.style.display = 'block'; g.textContent = '';
+      g.append(el('h3', '', title), el('p', '', text || ''));
+    }
+
+    /* ---------- "seen" markers (kept only in this browser) ---------- */
+    const seenKey = () => 'crxChatSeen:' + uid;
+    function seenMap() { try { return JSON.parse(localStorage.getItem(seenKey()) || '{}'); } catch (e) { return {}; } }
+    function markSeen(key, ms) {
+      const m = seenMap(); m[key] = Math.max(m[key] || 0, ms || Date.now());
+      try { localStorage.setItem(seenKey(), JSON.stringify(m)); } catch (e) {}
+    }
+
+    /* ---------- helpers ---------- */
+    const COLORS = ['#3366ff', '#8b5cf6', '#0ea5e9', '#16a34a', '#d97706', '#db2777', '#0d9488', '#7c3aed'];
+    function colorFor(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+    function avatar(node, title, isRoom, icon) {
+      const emo = isRoom && icon;
+      node.textContent = isRoom ? (icon || '👥') : (String(title || '?').trim().charAt(0).toUpperCase() || '?');
+      node.classList.toggle('emo', !!emo);
+      node.style.background = emo ? colorFor(title) + '2e' : colorFor(title);
+    }
+    function firstEmoji(str) {
+      str = String(str || '').trim(); if (!str) return '';
+      try { if (window.Intl && Intl.Segmenter) return [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)][0].segment; } catch (e) {}
+      return Array.from(str)[0] || '';
+    }
+    function dayLabel(ms) {
+      const d = new Date(ms), t = new Date(), y = new Date(Date.now() - 86400000);
+      if (d.toDateString() === t.toDateString()) return 'Today';
+      if (d.toDateString() === y.toDateString()) return 'Yesterday';
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    const hhmm = ms => new Date(ms).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    function listTime(ms) {
+      if (!ms) return '';
+      const d = new Date(ms);
+      return d.toDateString() === new Date().toDateString() ? hhmm(ms) : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    }
+
+    /* ---------- start ---------- */
+    auth.onAuthStateChanged(async user => {
+      if (!user) { location.href = 'login.html'; return; }
+      if (started) return; started = true;
+      uid = user.uid;
+      try {
+        const a = await db.collection('admins').doc(uid).get();
+        isAdmin = a.exists;
+        if (isAdmin) { backHref = 'admin.html'; myName = String((a.data() || {}).name || 'Instructor').slice(0, 40); }
+        else {
+          const s = await db.collection('students').doc(uid).get();
+          if (!s.exists) { gate('No student record', 'Please contact the academy.'); return; }
+          myName = String(s.data().name || 'Student').slice(0, 60);
+        }
+      } catch (e) { gate('Could not load', 'Please go back and try again.'); return; }
+
+      $('gate').style.display = 'none';
+      $('app').style.display = 'grid';
+      wireUi();
+      watchLists();
+      renderList();
+    });
+
+    function watchLists() {
+      watchNotices(); watchSettings();
+      const roomQ = isAdmin ? db.collection('rooms') : db.collection('rooms').where('memberIds', 'array-contains', uid);
+      roomQ.onSnapshot(snap => {
+        rooms.clear(); snap.forEach(d => rooms.set(d.id, d.data()));
+        if (current && current.type === 'room' && !rooms.has(current.id)) closeChat();
+        renderList(); if (current) renderHead(); tryOpenFromHash();
+      }, () => {});
+      if (isAdmin) {
+        db.collection('tests').onSnapshot(snap => { tests.clear(); snap.forEach(d => tests.set(d.id, d.data())); renderList(); tryOpenFromHash(); }, () => {});
+      } else {
+        db.collection('tests').doc(uid).onSnapshot(d => { tests.clear(); if (d.exists) tests.set(uid, d.data()); renderList(); }, () => {});
+      }
+      if (isAdmin) {
+        db.collection('dms').onSnapshot(snap => { dms.clear(); snap.forEach(d => dms.set(d.id, d.data())); renderList(); tryOpenFromHash(); }, () => {});
+      } else {
+        db.collection('dms').doc(uid).onSnapshot(d => { dms.clear(); if (d.exists) dms.set(uid, d.data()); renderList(); tryOpenFromHash(); }, () => {});
+      }
+    }
+
+    function tryOpenFromHash() {
+      if (hashOpened) return;
+      const m = /^#(room|dm|notice|files|test):(.+)$/.exec(location.hash || ''); if (!m) { hashOpened = true; return; }
+      let id = decodeURIComponent(m[2]);
+      if (m[1] === 'files') { if (!isAdmin) { hashOpened = true; return; } if (id !== 'all') filesUid = id; id = 'all'; }
+      const it = items().find(x => x.key === m[1] + ':' + id);
+      if (it) { hashOpened = true; openChat(it); }
+    }
+    // Used by push.js: don't pop up a notification for the chat you are already reading.
+    window.coradixSuppress = d => document.visibilityState === 'visible' && current && d && d.chatKey === current.key;
+
+    /* ---------- chat list ---------- */
+    function items() {
+      const out = [];
+      const n0 = notices[0];
+      out.push({ key: 'notice:board', type: 'notice', id: 'board', title: 'Notice board', icon: '📢',
+        last: n0 ? (n0.title || n0.text || n0.link || '') : (isAdmin ? 'Post announcements for everyone' : 'No notices yet'),
+        lastMs: noticeLastMs(), lastSender: n0 ? (n0.senderId || '') : '', pinned: true });
+      if (!isAdmin) out.push({ key: 'school:me', type: 'school', id: 'me', title: 'School info', icon: '🏫', last: 'Add your time table, exam portions and free hours', lastMs: 0, lastSender: '', pinned: true });
+      if (waLink && !isAdmin) out.push({ key: 'wa:link', type: 'wa', id: 'wa', title: 'Sending lots of files? WhatsApp', icon: '📲', last: 'Tap to open the WhatsApp group', lastMs: 0, lastSender: '', pinned: true });
+      if (isAdmin) {
+        tests.forEach((d, id) => out.push({ key: 'test:' + id, type: 'test', id, title: d.studentName || 'Student', icon: '🧪', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
+      } else {
+        const td = tests.get(uid) || {};
+        out.push({ key: 'test:' + uid, type: 'test', id: uid, title: 'Test papers', icon: '🧪', last: td.lastText || 'Send your answer sheets here · deleted after 24 hours', lastMs: tsMs(td.lastMessageAt), lastSender: td.lastSenderId || '', pinned: true });
+      }
+      if (isAdmin) out.push({ key: 'files:all', type: 'files', id: 'all', title: 'Student files', icon: '🗂️', last: 'Exam papers, test papers, school info…', lastMs: 0, lastSender: '', pinned: true });
+      rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', icon: r.icon || '', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
+      if (isAdmin) {
+        dms.forEach((d, id) => out.push({ key: 'dm:' + id, type: 'dm', id, title: d.studentName || 'Student', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
+        if (pendingDm && !dms.has(pendingDm.id)) out.push({ key: 'dm:' + pendingDm.id, type: 'dm', id: pendingDm.id, title: pendingDm.name, last: '', lastMs: Date.now(), lastSender: uid });
+      } else {
+        const d = dms.get(uid) || {};
+        out.push({ key: 'dm:' + uid, type: 'dm', id: uid, title: 'Instructor (private)', last: d.lastText || 'Message the instructor privately', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '', pinned: true });
+      }
+      return out;
+    }
+
+    const SPECIAL = ['notice', 'files', 'school', 'wa', 'test'];
+    const isUnread = it => !!it && it.lastMs && it.lastMs > (seenMap()[it.key] || 0) && it.lastSender !== uid && !(current && current.key === it.key);
+    function updateMenuDot() { const d = $('menuDot'); if (d) d.style.display = items().some(x => (x.type === 'notice' || x.type === 'test') && isUnread(x)) ? 'block' : 'none'; }
+    function buildMenu() {
+      const mp = $('menuPanel'); mp.textContent = '';
+      const add = (icon, label, go, dot) => {
+        const r = el('div', 'menuItem'); r.append(el('span', '', icon), el('span', '', label)); if (dot) r.appendChild(el('div', 'dot'));
+        r.onclick = () => { mp.style.display = 'none'; go(); }; mp.appendChild(r);
+      };
+      const sep = () => mp.appendChild(el('div', 'menuSep'));
+      const find = t => items().find(x => x.type === t);
+      add('📢', 'Notice board', () => openChat(find('notice')), isUnread(find('notice')));
+      if (!isAdmin) add('🧪', 'Test papers', () => openChat(find('test')), isUnread(find('test')));
+      else add('🧪', 'Test papers', testInbox, items().some(x => x.type === 'test' && isUnread(x)));
+      if (!isAdmin) {
+        add('🏫', 'School info', () => openChat(find('school')));
+        if (waLink) add('📲', 'Send many files on WhatsApp', () => window.open(waLink, '_blank', 'noopener'));
+      } else {
+        add('🗂️', 'Student files', () => openChat(find('files')));
+        sep();
+        add('➕', 'New room', () => roomEditor(null));
+        add('➕', 'New private chat', () => pickStudentForDm());
+        sep();
+        add('⚙', 'Chat settings', () => cleanupDialog());
+      }
+    }
+    function testInbox() {
+      const { ov, m } = overlay(); m.appendChild(el('h3', '', '🧪 Test papers'));
+      const box = el('div'); box.style.cssText = 'overflow-y:auto;max-height:65vh;'; m.appendChild(box);
+      const list = items().filter(x => x.type === 'test').sort((a, b) => b.lastMs - a.lastMs);
+      if (!list.length) box.appendChild(el('div', 'empty', 'No test papers yet. Students send their answer sheets from the ☰ menu.'));
+      list.forEach(it => {
+        const row = el('div', 'chatItem'), av = el('div', 'av'); avatar(av, it.title, true, '🧪');
+        const main = el('div', 'ciMain'), top = el('div', 'ciTop'), bot = el('div', 'ciBot');
+        top.append(el('div', 'ciTitle', it.title), el('div', 'ciTime', listTime(it.lastMs)));
+        bot.appendChild(el('div', 'ciLast', it.last || 'No messages yet')); if (isUnread(it)) bot.appendChild(el('div', 'dot'));
+        main.append(top, bot); row.append(av, main); row.onclick = () => { ov.remove(); openChat(it); }; box.appendChild(row);
+      });
+      const close = el('button', 'ghost', 'Close'); close.onclick = () => ov.remove(); const b = el('div', 'mbtns'); b.appendChild(close); m.appendChild(b);
+    }
+    function renderList() {
+      const box = $('chatList'); box.textContent = '';
+      const seen = seenMap(), q = query.trim().toLowerCase();
+      updateMenuDot();
+      let list = items().filter(it => !SPECIAL.includes(it.type) && (filter === 'all' || it.type === filter) && (!q || it.title.toLowerCase().includes(q)));
+      list.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.lastMs - a.lastMs);
+      if (!list.length) {
+        box.appendChild(el('div', 'empty', isAdmin ? 'No chats yet. Create a room or start a private chat with a student.' : 'You are not in any rooms yet. Your instructor will add you.'));
+        return;
+      }
+      list.forEach(it => {
+        const row = el('div', 'chatItem' + (current && current.key === it.key ? ' on' : ''));
+        const av = el('div', 'av'); avatar(av, it.title, it.type !== 'dm', it.icon);
+        const main = el('div', 'ciMain');
+        const top = el('div', 'ciTop'); top.append(el('div', 'ciTitle', it.title), el('div', 'ciTime', listTime(it.lastMs)));
+        const bot = el('div', 'ciBot');
+        const prefix = it.last && it.lastSender === uid ? 'You: ' : '';
+        bot.appendChild(el('div', 'ciLast', it.last ? prefix + it.last : (it.type === 'room' ? 'No messages yet' : 'No messages yet')));
+        const unread = it.lastMs && it.lastMs > (seen[it.key] || 0) && it.lastSender !== uid && !(current && current.key === it.key);
+        if (unread) bot.appendChild(el('div', 'dot'));
+        main.append(top, bot); row.append(av, main);
+        row.onclick = () => openChat(it);
+        box.appendChild(row);
+      });
+    }
+
+    /* ---------- open / close a chat ---------- */
+    const baseCol = t => t === 'room' ? 'rooms' : t === 'test' ? 'tests' : 'dms';
+    const pairMap = t => t === 'test' ? tests : dms;
+    const colRef = () => db.collection(baseCol(current.type)).doc(current.id).collection('messages');
+
+    function openChat(it) {
+      if (it.type === 'wa') { if (waLink) window.open(waLink, '_blank', 'noopener'); return; }
+      if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
+      current = { key: it.key, type: it.type, id: it.id, title: it.title };
+      const special = ['notice', 'files', 'school'].includes(it.type);
+      $('app').classList.add('showConvo');
+      $('convoEmpty').style.display = 'none'; $('convoBox').style.display = 'flex';
+      $('msgs').textContent = '';
+      $('msgs').style.display = special ? 'none' : 'flex';
+      $('special').style.display = special ? 'block' : 'none';
+      renderHead();
+      if (special) {
+        if (it.type === 'notice') { buildNotices(); renderNotices(); } else if (it.type === 'school') renderSchool(); else renderFiles();
+        markSeen(it.key, Date.now()); renderList();
+        return;
+      }
+      unsubMsgs = colRef().orderBy('createdAt').limitToLast(300).onSnapshot(snap => renderMsgs(snap), () => {
+        $('msgs').textContent = ''; $('msgs').appendChild(el('div', 'empty', 'Could not load messages.'));
+      });
+      markSeen(it.key, Date.now()); renderList();
+      $('msgInput').focus();
+    }
+    function closeChat() {
+      if (unsubMsgs) { unsubMsgs(); unsubMsgs = null; }
+      current = null;
+      $('app').classList.remove('showConvo');
+      $('convoBox').style.display = 'none'; $('convoEmpty').style.display = 'block';
+      renderList();
+    }
+
+    function canPost() {
+      if (!current || ['notice', 'files', 'school'].includes(current.type)) return false;
+      if (current.type === 'dm' || current.type === 'test' || isAdmin) return true;
+      const r = rooms.get(current.id); return !!(r && r.studentsCanPost === true);
+    }
+    function renderHead() {
+      let title = current.title, sub = '';
+      if (['notice', 'files', 'school'].includes(current.type)) {
+        const isN = current.type === 'notice', isS = current.type === 'school';
+        $('cTitle').textContent = current.title;
+        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add your time table, exam portions and free hours — your instructor can see them' : 'Pick a student to see their photos, papers and school info';
+        avatar($('cAv'), current.title, true, isN ? '📢' : isS ? '🏫' : '🗂️');
+        $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none'; $('btnDl').style.display = 'none'; $('btnClear').style.display = 'none';
+        $('composer').style.display = 'none'; $('roBar').style.display = 'none';
+        return;
+      }
+      if (current.type === 'room') {
+        const r = rooms.get(current.id) || {};
+        title = r.name || 'Room'; current.title = title;
+        const n = (r.memberIds || []).length;
+        sub = n + ' member' + (n === 1 ? '' : 's') + (r.studentsCanPost === true ? '' : ' · only the instructor can message');
+      } else if (current.type === 'test') {
+        sub = isAdmin ? 'Test papers from this student · everything is deleted 24 hours after it is sent' : 'Only you and the instructor can see this · everything is deleted 24 hours after you send it';
+      } else {
+        sub = isAdmin ? 'Private chat — only you and this student' : 'Private chat — only you and the instructor';
+      }
+      if (retention && current.type !== 'test') sub += ' · 🧹 chats clear after ' + retention + ' days';
+      $('cTitle').textContent = title; $('cSub').textContent = sub;
+      avatar($('cAv'), title, current.type !== 'dm', current.type === 'room' ? (rooms.get(current.id) || {}).icon : '🧪');
+      $('btnRoomSettings').style.display = (isAdmin && current.type === 'room') ? 'inline-block' : 'none';
+      $('btnFiles').style.display = (isAdmin && (current.type === 'dm' || current.type === 'test')) ? 'inline-block' : 'none';
+      $('btnDl').style.display = $('btnClear').style.display = isAdmin ? 'inline-block' : 'none';
+      const ok = canPost();
+      $('composer').style.display = ok ? 'flex' : 'none';
+      $('roBar').style.display = ok ? 'none' : 'block';
+    }
+
+    function renderMsgs(snap) {
+      const box = $('msgs');
+      const near = box.scrollHeight - box.scrollTop - box.clientHeight < 120 || !box.childNodes.length;
+      box.textContent = '';
+      if (snap.empty) { box.appendChild(el('div', 'empty', 'No messages yet. Say hello 👋')); return; }
+      let lastDay = '', lastMs = 0;
+      snap.forEach(doc => {
+        const d = doc.data({ serverTimestamps: 'estimate' }), ms = tsMs(d.createdAt) || Date.now();
+        lastMs = Math.max(lastMs, ms);
+        const day = dayLabel(ms);
+        if (day !== lastDay) { box.appendChild(el('div', 'dateSep', day)); lastDay = day; }
+        const mine = d.senderId === uid, row = el('div', 'row' + (mine ? ' mine' : '')), b = el('div', 'bub');
+        if (!mine && (current.type === 'room' || d.role === 'instructor')) {
+          const w = el('div', 'who', d.senderName || 'Student');
+          if (d.role === 'instructor') w.appendChild(el('span', 'tag', 'Instructor'));
+          b.appendChild(w);
+        }
+        if (d.mid) b.appendChild(mediaBlock(d, doc.id)); else b.appendChild(el('div', 't', d.text || ''));
+        const tm = el('div', 'tm', hhmm(ms));
+        if (isAdmin) { const x = el('button', 'del', '✕'); x.title = 'Delete message'; x.onclick = () => { if (confirm('Delete this message for everyone?')) doc.ref.delete().catch(() => alert('Could not delete that message.')); }; tm.appendChild(x); }
+        b.appendChild(tm); row.appendChild(b); box.appendChild(row);
+      });
+      if (near) box.scrollTop = box.scrollHeight;
+      if (current) { markSeen(current.key, lastMs); renderList(); }
+    }
+
+    /* ---------- sending ---------- */
+    async function send() {
+      if (!current || !canPost()) return;
+      const inp = $('msgInput'), text = inp.value.trim();
+      if (!text) return;
+      inp.value = ''; $('btnSend').disabled = true;
+      const cur = current;
+      try {
+        await colRef().add({ senderId: uid, senderName: myName, role: isAdmin ? 'instructor' : 'student', text: text.slice(0, 1000), createdAt: TS() });
+      } catch (e) { inp.value = text; $('btnSend').disabled = false; alert('Message not sent. You may no longer be allowed to message here.'); return; }
+      $('btnSend').disabled = false;
+      const preview = text.replace(/\s+/g, ' ').slice(0, 80);
+      try {
+        if (cur.type === 'room') {
+          await db.collection('rooms').doc(cur.id).update({ lastMessageAt: TS(), lastText: preview, lastSenderId: uid });
+        } else {
+          const name = isAdmin ? ((pairMap(cur.type).get(cur.id) || {}).studentName || (pendingDm && pendingDm.id === cur.id ? pendingDm.name : cur.title)) : myName;
+          await db.collection(baseCol(cur.type)).doc(cur.id).set({ studentName: name, lastMessageAt: TS(), lastText: preview, lastSenderId: uid }, { merge: true });
+          if (pendingDm && pendingDm.id === cur.id) pendingDm = null;
+        }
+      } catch (e) { /* the message itself was sent; only the list preview failed */ }
+    }
+
+    /* ---------- admin: students, rooms, private chats ---------- */
+    async function loadStudents() {
+      if (studentsCache) return studentsCache;
+      const snap = await db.collection('students').get();
+      studentsCache = [];
+      snap.forEach(d => { const x = d.data() || {}; studentsCache.push({ id: d.id, name: String(x.name || '(no name)'), studentId: String(x.studentId || ''), batch: String(x.batchName || '') }); });
+      studentsCache.sort((a, b) => a.name.localeCompare(b.name));
+      return studentsCache;
+    }
+    function overlay(sticky) {
+      const ov = el('div', 'ov'), m = el('div', 'modal'); ov.appendChild(m);
+      if (!sticky) ov.addEventListener('mousedown', e => { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov); return { ov, m };
+    }
+
+    async function pickStudentForDm() {
+      let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
+      const { ov, m } = overlay();
+      const s = el('input'); s.type = 'text'; s.placeholder = 'Search students';
+      const list = el('div', 'mlist');
+      function draw() {
+        list.textContent = ''; const q = s.value.trim().toLowerCase();
+        const rows = all.filter(x => !q || (x.name + ' ' + x.studentId + ' ' + x.batch).toLowerCase().includes(q));
+        if (!rows.length) list.appendChild(el('div', 'empty', 'No students found.'));
+        rows.forEach(x => {
+          const r = el('div', 'mrow'); const t = el('div', '', x.name); t.appendChild(el('small', '', [x.studentId, x.batch].filter(Boolean).join(' · ')));
+          r.appendChild(t);
+          r.onclick = () => {
+            ov.remove();
+            if (!dms.has(x.id)) pendingDm = { id: x.id, name: x.name };
+            openChat({ key: 'dm:' + x.id, type: 'dm', id: x.id, title: x.name });
+          };
+          list.appendChild(r);
+        });
+      }
+      s.oninput = draw; draw();
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const btns = el('div', 'mbtns'); btns.appendChild(cancel);
+      m.append(el('h3', '', 'Start a private chat'), s, list, btns);
+      s.focus();
+    }
+
+    async function roomEditor(roomId) {
+      let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
+      const existing = roomId ? rooms.get(roomId) : null;
+      const selected = new Set(existing ? (existing.memberIds || []) : []);
+      const { ov, m } = overlay();
+      const name = el('input'); name.type = 'text'; name.maxLength = 60; name.placeholder = 'e.g. Batch A – Class 10'; name.value = existing ? (existing.name || '') : '';
+      let icon = existing ? (existing.icon || '') : '';
+      const EMOJIS = ['📚','🧪','🧬','🔬','🧮','📐','💻','🌍','🎨','🎵','⚽','📝','💡','🚀','⭐','🏆','🧠','📖','🔥','🌱','🎯','🗣️','🧑‍🏫','🎓'];
+      const emoPrev = el('div', 'emoPrev', icon || '👥');
+      const emoIn = el('input'); emoIn.type = 'text'; emoIn.placeholder = 'Tap here, pick any emoji from your keyboard'; emoIn.value = icon;
+      const emoGrid = el('div', 'emoGrid');
+      function setIcon(v) {
+        icon = v; emoIn.value = v; emoPrev.textContent = v || '👥';
+        emoGrid.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === v));
+      }
+      EMOJIS.forEach(e => { const b = el('button', '', e); b.type = 'button'; b.onclick = () => setIcon(b.textContent === icon ? '' : e); emoGrid.appendChild(b); });
+      emoIn.oninput = () => setIcon(firstEmoji(emoIn.value));
+      const emoRow = el('div', 'emoRow'); emoRow.append(emoPrev, emoIn);
+      setIcon(icon);
+      const canPostBox = el('input'); canPostBox.type = 'checkbox'; canPostBox.checked = existing ? existing.studentsCanPost === true : true;
+      const canPostLbl = el('label', 'chk'); canPostLbl.append(canPostBox, document.createTextNode('Students can send messages in this room'));
+      const batches = [...new Set(all.map(x => x.batch).filter(Boolean))].sort();
+      const batchSel = el('select'); batchSel.appendChild(new Option('Add a whole batch…', ''));
+      batches.forEach(b => batchSel.appendChild(new Option(b, b)));
+      const search = el('input'); search.type = 'text'; search.placeholder = 'Search students';
+      const count = el('div', '', ''); count.style.cssText = 'font-size:.76rem;color:var(--muted);';
+      const list = el('div', 'mlist');
+      function draw() {
+        list.textContent = ''; const q = search.value.trim().toLowerCase();
+        const rows = all.filter(x => !q || (x.name + ' ' + x.studentId + ' ' + x.batch).toLowerCase().includes(q));
+        if (!rows.length) list.appendChild(el('div', 'empty', 'No students found.'));
+        rows.forEach(x => {
+          const r = el('label', 'mrow'); const c = el('input'); c.type = 'checkbox'; c.checked = selected.has(x.id);
+          c.onchange = () => { c.checked ? selected.add(x.id) : selected.delete(x.id); count.textContent = selected.size + ' selected'; };
+          const t = el('div', '', x.name); t.appendChild(el('small', '', [x.studentId, x.batch].filter(Boolean).join(' · ')));
+          r.append(c, t); list.appendChild(r);
+        });
+        count.textContent = selected.size + ' selected';
+      }
+      search.oninput = draw;
+      batchSel.onchange = () => { if (!batchSel.value) return; all.filter(x => x.batch === batchSel.value).forEach(x => selected.add(x.id)); batchSel.value = ''; draw(); };
+      const save = el('button', 'action', existing ? 'Save changes' : 'Create room');
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const btns = el('div', 'mbtns');
+      if (existing) {
+        const del = el('button', 'ghost danger', 'Delete room'); btns.appendChild(del);
+        del.onclick = async () => {
+          if (!confirm('Delete "' + (existing.name || 'this room') + '" and all its messages? This cannot be undone.')) return;
+          del.disabled = true;
+          try {
+            const col = db.collection('rooms').doc(roomId).collection('messages');
+            for (;;) { const s = await col.limit(400).get(); if (s.empty) break; const b = db.batch(); s.forEach(d => b.delete(d.ref)); await b.commit(); }
+            await db.collection('rooms').doc(roomId).delete();
+            ov.remove();
+          } catch (e) { del.disabled = false; alert('Could not delete the room. Please try again.'); }
+        };
+      }
+      btns.append(cancel, save);
+      save.onclick = async () => {
+        const nm = name.value.trim();
+        if (!nm) { alert('Please give the room a name.'); name.focus(); return; }
+        const ids = [...selected], names = {}; ids.forEach(id => { const x = all.find(y => y.id === id); if (x) names[id] = x.name; });
+        const data = { name: nm.slice(0, 60), studentsCanPost: canPostBox.checked, memberIds: ids, memberNames: names, icon: icon || '' };
+        save.disabled = true;
+        try {
+          if (existing) await db.collection('rooms').doc(roomId).update(data);
+          else {
+            const ref = await db.collection('rooms').add(Object.assign({ createdAt: TS(), lastText: '', lastSenderId: '' }, data));
+            ov.remove(); openChat({ key: 'room:' + ref.id, type: 'room', id: ref.id, title: data.name }); return;
+          }
+          ov.remove();
+        } catch (e) { save.disabled = false; alert('Could not save the room. Please try again.'); }
+      };
+      m.append(el('h3', '', existing ? 'Room settings' : 'New room'), el('label', '', 'Room name'), name, el('label', '', 'Room icon'), emoRow, emoGrid, canPostLbl, el('label', '', 'Members'), batchSel, search, list, count, btns);
+      draw(); name.focus();
+    }
+
+    /* ---------- notice board (only the instructor posts; everyone reads) ---------- */
+    let notices = [];
+    const NOTICE_KINDS = [['📢', 'Announcement'], ['🔗', 'Link'], ['🤒', 'Class update'], ['⚠️', 'Urgent']];
+    const noticeIcon = k => (NOTICE_KINDS.find(x => x[1] === k) || NOTICE_KINDS[0])[0];
+    const noticeLastMs = () => notices.reduce((m, n) => Math.max(m, tsMs(n.createdAt)), 0);
+    function watchNotices() {
+      db.collection('notices').orderBy('createdAt', 'desc').limit(60).onSnapshot(snap => {
+        notices = []; snap.forEach(d => notices.push(Object.assign({ id: d.id, ref: d.ref }, d.data({ serverTimestamps: 'estimate' }))));
+        if (current && current.type === 'notice') { renderNotices(); markSeen(current.key, Date.now()); }
+        renderList();
+      }, () => {});
+    }
+    function buildNotices() {
+      const box = $('special'); box.textContent = '';
+      if (isAdmin) {
+        const f = el('div', 'nForm'); f.appendChild(el('h4', '', '✏️ New notice'));
+        const kind = el('select'); NOTICE_KINDS.forEach(([e, n]) => kind.appendChild(new Option(e + ' ' + n, n)));
+        const title = el('input'); title.type = 'text'; title.maxLength = 80; title.placeholder = 'Title (optional) — e.g. Class postponed';
+        const text = el('textarea'); text.maxLength = 1000; text.placeholder = 'Write the notice…';
+        const link = el('input'); link.type = 'text'; link.maxLength = 500; link.placeholder = 'Link (optional) — https://…';
+        const pinBox = el('input'); pinBox.type = 'checkbox';
+        const pinLbl = el('label', 'chk'); pinLbl.append(pinBox, document.createTextNode('📌 Pin to the top'));
+        const post = el('button', 'action', 'Post notice');
+        post.onclick = async () => {
+          const t = text.value.trim(), l = link.value.trim();
+          if (!t && !l) { alert('Write a message or add a link.'); return; }
+          if (l && !/^https?:\/\//i.test(l)) { alert('The link must start with http:// or https://'); return; }
+          post.disabled = true;
+          try {
+            await db.collection('notices').add({ kind: kind.value, title: title.value.trim().slice(0, 80), text: t.slice(0, 1000), link: l.slice(0, 500), pinned: pinBox.checked, senderId: uid, senderName: myName, createdAt: TS() });
+            title.value = ''; text.value = ''; link.value = ''; pinBox.checked = false;
+          } catch (e) { alert('Could not post. Please publish the new Firestore rules first.'); }
+          post.disabled = false;
+        };
+        f.append(kind, title, text, link, pinLbl, post); box.appendChild(f);
+      }
+      box.appendChild(el('div', '')).id = 'noticeList';
+    }
+    function renderNotices() {
+      const list = $('noticeList'); if (!list) return; list.textContent = '';
+      if (!notices.length) { list.appendChild(el('div', 'empty', isAdmin ? 'No notices yet. Post your first one above.' : 'No notices yet. Your instructor will post updates here.')); return; }
+      const sorted = notices.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || tsMs(b.createdAt) - tsMs(a.createdAt));
+      sorted.forEach(n => {
+        const c = el('div', 'nCard' + (n.pinned ? ' pin' : '') + (n.kind === 'Urgent' ? ' urgent' : ''));
+        const h = el('div', 'nHead'); h.appendChild(el('span', 'nBadge', noticeIcon(n.kind) + ' ' + (n.kind || 'Announcement')));
+        if (n.pinned) h.appendChild(el('span', '', '📌 Pinned'));
+        const ms = tsMs(n.createdAt); if (ms) h.appendChild(el('span', '', dayLabel(ms) + ' · ' + hhmm(ms)));
+        c.appendChild(h);
+        if (n.title) c.appendChild(el('div', 'nTitle', n.title));
+        if (n.text) c.appendChild(el('div', 'nText', n.text));
+        if (n.link && /^https?:\/\//i.test(n.link)) { const a = el('a', 'nLink', '🔗 Open link'); a.href = n.link; a.target = '_blank'; a.rel = 'noopener noreferrer'; c.appendChild(a); }
+        if (isAdmin) {
+          const act = el('div', 'nAct');
+          const pin = el('button', 'ghost', n.pinned ? 'Unpin' : '📌 Pin'); pin.onclick = () => n.ref.update({ pinned: !n.pinned }).catch(() => alert('Could not update.'));
+          const del = el('button', 'ghost danger', 'Delete'); del.onclick = () => { if (confirm('Delete this notice for everyone?')) n.ref.delete().catch(() => alert('Could not delete.')); };
+          act.append(pin, del); c.appendChild(act);
+        }
+        list.appendChild(c);
+      });
+    }
+
+    /* ---------- admin: pick a student and see their photos, papers and school info ---------- */
+    let filesUid = '', filesLabel = 'All', fileData = null, filesTok = 0;
+    const FDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const FLABELS = ['All', 'Test paper', 'Time table', 'Exam dates', 'Exam portions', 'School marks', 'Other'];
+    const FSECS = [['available', '🕒 Free hours (when the child can attend)'], ['timetable', '🗓️ School time table'], ['exam', '📅 Exam dates'], ['portion', '📖 Exam portions'], ['marks', '📝 School marks']];
+    const fdate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const FLINE = {
+      available: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '),
+      timetable: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '),
+      exam: r => [fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '),
+      portion: r => r.subject + ': ' + r.text,
+      marks: r => { const p = Number(r.max) > 0 ? Math.round(Number(r.score) / Number(r.max) * 100) : null; return r.subject + ' · ' + r.score + '/' + r.max + (p !== null ? ' (' + p + '%)' : '') + (r.date ? ' · ' + fdate(r.date) : ''); }
+    };
+    const FGROUP = { available: r => r.day, timetable: r => r.day, exam: r => r.title, portion: r => r.title, marks: r => (r.note || '') + ' — ' + (r.title || '') };
+    async function fetchFile(sid, m) {
+      let s = '';
+      for (let n = 0; n < m.parts; n++) { const x = await db.collection('students').doc(sid).collection('mediaData').doc(m.id + '-' + n).get(); if (!x.exists) throw new Error('missing'); s += x.data().data; }
+      return s;
+    }
+    function blobUrl(u) {
+      const h = u.slice(0, u.indexOf(',')), bin = atob(u.slice(u.indexOf(',') + 1)), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([arr], { type: (/data:([^;]+)/.exec(h) || [])[1] || 'application/octet-stream' }));
+    }
+    function showFile(m, data) {
+      const ov = el('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;padding:1rem;';
+      const close = el('button', '', '✕ Close'); close.type = 'button'; close.style.cssText = 'position:absolute;top:.8rem;right:.8rem;background:#fff;border:none;border-radius:8px;padding:.5rem .9rem;font-weight:700;cursor:pointer;';
+      close.onclick = () => ov.remove();
+      if (/^image\//.test(m.mime)) { const i = el('img'); i.src = data; i.style.cssText = 'max-width:100%;max-height:85vh;border-radius:8px;background:#fff;'; ov.append(close, i); }
+      else { const l = el('a', '', '📄 Open ' + (m.name || 'file')); l.href = blobUrl(data); l.target = '_blank'; l.rel = 'noopener'; if (!/pdf/.test(m.mime || '')) l.download = m.name || 'file'; l.style.cssText = 'background:#fff;color:#0057ff;font-weight:700;padding:.9rem 1.3rem;border-radius:10px;text-decoration:none;'; ov.append(close, l); }
+      ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
+    }
+    async function renderFiles() {
+      const box = $('special'); box.textContent = '';
+      let all; try { all = await loadStudents(); } catch (e) { box.appendChild(el('div', 'empty', 'Could not load students.')); return; }
+      const top = el('div', 'fTop'); top.appendChild(el('h4', '', '🗂️ Choose a student'));
+      const term = el('button', 'ghost', '🧹 Clear a term (all students)'); term.type = 'button'; term.style.alignSelf = 'flex-start'; term.onclick = clearTermDialog;
+      const sel = el('select'); sel.appendChild(new Option('Select a student…', ''));
+      all.forEach(x => sel.appendChild(new Option(x.name + (x.studentId ? ' — ' + x.studentId : ''), x.id)));
+      sel.value = filesUid;
+      const body = el('div');
+      sel.onchange = () => { filesUid = sel.value; filesLabel = 'All'; loadFiles(body); };
+      top.append(sel, term); box.append(top, body); loadFiles(body);
+    }
+    async function loadFiles(body) {
+      const tok = ++filesTok, sid = filesUid; body.textContent = ''; fileData = null;
+      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to see everything they and their parents have sent: test papers, time tables, exam dates, portions and school marks.')); return; }
+      body.appendChild(el('div', 'empty', 'Loading…'));
+      let media = [], rows = [], schoolErr = '';
+      try { const m = await db.collection('students').doc(sid).collection('media').get(); media = m.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); }
+      catch (e) { schoolErr = 'Could not load photos / files: ' + (e.message || e); }
+      try { const s = await db.collection('students').doc(sid).collection('school').get(); rows = s.docs.map(d => ({ id: d.id, ...d.data() })); }
+      catch (e) { schoolErr = (schoolErr ? schoolErr + ' ' : '') + 'Could not load school info: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
+      if (tok !== filesTok) return;
+      fileData = { sid, media, rows, schoolErr }; drawFiles(body);
+    }
+    function drawFiles(body) {
+      const { sid, media, rows, schoolErr } = fileData; body.textContent = '';
+      if (schoolErr) body.appendChild(el('div', 'warnBox', schoolErr));
+      if (!media.length && !rows.length && !schoolErr) { body.appendChild(el('div', 'empty', 'Nothing added by this student or parent yet.')); return; }
+      if (media.length) {
+        const sec = el('div', 'sec'); sec.appendChild(el('h4', '', '📷 Photos & files sent (' + media.length + ')'));
+        const chips = el('div', 'chips'); chips.style.marginTop = '.4rem';
+        FLABELS.forEach(lb => {
+          const n = lb === 'All' ? media.length : media.filter(m => m.label === lb).length; if (lb !== 'All' && !n) return;
+          const b = el('button', 'ghost' + (filesLabel === lb ? ' on' : ''), lb + ' (' + n + ')'); b.type = 'button';
+          b.onclick = () => { filesLabel = lb; drawFiles(body); }; chips.appendChild(b);
+        });
+        sec.appendChild(chips);
+        const grid = el('div', 'fGrid');
+        media.filter(m => filesLabel === 'All' || m.label === filesLabel).forEach(m => {
+          const card = el('div', 'fCard'), th = el('div', 'fTh');
+          if (m.thumb) { const i = el('img'); i.src = m.thumb; th.appendChild(i); } else th.textContent = '📄';
+          th.onclick = async () => { try { th.style.opacity = .5; showFile(m, await fetchFile(sid, m)); } catch (e) { alert('Could not open this file.'); } th.style.opacity = 1; };
+          const info = el('div', 'fInfo'); info.appendChild(el('strong', '', m.label + (m.subject ? ' · ' + m.subject : '')));
+          info.appendChild(el('span', '', m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''));
+          if (m.note) info.appendChild(el('span', '', m.note));
+          const del = el('button', 'ghost danger', 'Delete');
+          del.onclick = async () => {
+            if (!confirm('Delete this file from the server?')) return;
+            try { const stu = db.collection('students').doc(sid); for (let n = 0; n < m.parts; n++) await stu.collection('mediaData').doc(m.id + '-' + n).delete(); await stu.collection('media').doc(m.id).delete(); loadFiles(body); } catch (e) { alert('Could not delete.'); }
+          };
+          card.append(th, info, del); grid.appendChild(card);
+        });
+        sec.appendChild(grid); body.appendChild(sec);
+      }
+      FSECS.forEach(([k, title]) => {
+        const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
+        const sec = el('div', 'sec'); sec.appendChild(el('h4', '', title + ' (' + mine.length + ')'));
+        const groups = new Map();
+        mine.forEach(r => { const g = FGROUP[k](r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+        let names = [...groups.keys()];
+        names = (k === 'available' || k === 'timetable') ? names.sort((a, b) => FDAYS.indexOf(a) - FDAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
+        names.forEach(g => {
+          const det = el('details'); det.open = true; det.appendChild(el('summary', '', g));
+          groups.get(g).sort((a, b) => String(a.date || a.start || '').localeCompare(String(b.date || b.start || ''))).forEach(r => {
+            const item = el('div', 'entry'); item.appendChild(el('span', '', FLINE[k](r)));
+            const del = el('button', 'ghost danger', 'Delete');
+            del.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(sid).collection('school').doc(r.id).delete(); loadFiles(body); } catch (e) { alert('Could not delete.'); } };
+            item.appendChild(del); det.appendChild(item);
+          });
+          sec.appendChild(det);
+        });
+        body.appendChild(sec);
+      });
+    }
+
+    /* ---------- media in chats: photos, voice messages, PDF / Word ---------- */
+    const CHUNK = 700000, MAX_B64 = 4150000, MAX_REC = 180;
+    const MEDIA_LABELS = ['Time table', 'Exam dates', 'Exam portions', 'School marks', 'Test paper', 'Other'];
+    const fmtDur = x => { x = Math.max(0, Math.round(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
+    const fmtSize = n => { const b = (n || 0) * 0.75; return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
+    const msgCol = ctx => db.collection(baseCol(ctx.type)).doc(ctx.id).collection('messages');
+    const mediaCol = ctx => db.collection(baseCol(ctx.type)).doc(ctx.id).collection('mediaData');
+    async function fetchChat(ctx, m) {
+      const snaps = await Promise.all(Array.from({ length: m.parts }, (_, n) => mediaCol(ctx).doc(m.id + '-' + n).get()));
+      return snaps.map(x => { if (!x.exists) throw new Error('missing'); return x.data().data; }).join('');
+    }
+    const readDataUrl = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+
+    async function prepImage(file) {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('bad image')); i.src = url; });
+      const draw = (max, q) => {
+        const sc = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+        c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+        const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+        return c.toDataURL('image/jpeg', q);
+      };
+      let data = draw(1600, 0.72); if (data.length > 1500000) data = draw(1200, 0.6);
+      const thumb = draw(160, 0.6); URL.revokeObjectURL(url);
+      return { kind: 'image', name: (file.name || 'photo').replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', data, thumb };
+    }
+    async function prepFile(file) {
+      const ext = (/\.([a-z0-9]+)$/i.exec(file.name || '') || [])[1] || '';
+      const MIMES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+      const mime = MIMES[ext.toLowerCase()];
+      if (!mime) { alert('Only photos, PDF and Word files can be sent.'); return null; }
+      if (file.size > 3 * 1024 * 1024) { alert('This file is too big. Please send a file under 3 MB.'); return null; }
+      const data = await readDataUrl(file.slice(0, file.size, mime));
+      if (data.length > MAX_B64) { alert('This file is too big. Please send a file under 3 MB.'); return null; }
+      return { kind: 'file', name: file.name.slice(0, 80), mime, data };
+    }
+
+    function confirmSend(pv) {
+      const { ov, m } = overlay();
+      m.appendChild(el('h3', '', pv.kind === 'image' ? 'Send this photo?' : pv.kind === 'audio' ? 'Send this voice message?' : 'Send this file?'));
+      if (pv.kind === 'image') { const i = el('img', 'pvImg'); i.src = pv.data; m.appendChild(i); }
+      else if (pv.kind === 'audio') { const a = el('audio'); a.controls = true; a.src = pv.data; a.style.width = '100%'; m.append(a, el('div', '', 'Length ' + fmtDur(pv.dur))); }
+      else m.appendChild(el('div', '', '📄 ' + pv.name + ' · ' + fmtSize(pv.data.length)));
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const go = el('button', 'action', 'Send'); go.onclick = () => { ov.remove(); sendMedia(pv); };
+      const btns = el('div', 'mbtns'); btns.append(cancel, go); m.appendChild(btns);
+    }
+
+    async function sendMedia(pv) {
+      if (!current || !canPost()) return;
+      const cur = current, ctx = { type: cur.type, id: cur.id }, col = msgCol(ctx);
+      const id = col.doc().id, parts = Math.ceil(pv.data.length / CHUNK);
+      const label = pv.kind === 'image' ? '📷 Photo' : pv.kind === 'audio' ? '🎤 Voice message' : '📄 ' + pv.name.slice(0, 60);
+      $('btnSend').disabled = true;
+      try {
+        for (let n = 0; n < parts; n++) await mediaCol(ctx).doc(id + '-' + n).set({ mid: id, n, data: pv.data.slice(n * CHUNK, (n + 1) * CHUNK) });
+        const msg = { senderId: uid, senderName: myName, role: isAdmin ? 'instructor' : 'student', text: label, createdAt: TS(), mid: id, mkind: pv.kind, mname: pv.name.slice(0, 80), mmime: pv.mime.slice(0, 100), msize: pv.data.length, mparts: parts };
+        if (pv.thumb) msg.mthumb = pv.thumb;
+        if (pv.dur) msg.mdur = pv.dur;
+        await col.doc(id).set(msg);
+      } catch (e) { $('btnSend').disabled = false; alert('Could not send. Please check your connection and try again.'); return; }
+      $('btnSend').disabled = false;
+      try {
+        if (cur.type === 'room') await db.collection('rooms').doc(cur.id).update({ lastMessageAt: TS(), lastText: label.slice(0, 80), lastSenderId: uid });
+        else {
+          const name = isAdmin ? ((pairMap(cur.type).get(cur.id) || {}).studentName || (pendingDm && pendingDm.id === cur.id ? pendingDm.name : cur.title)) : myName;
+          await db.collection(baseCol(cur.type)).doc(cur.id).set({ studentName: name, lastMessageAt: TS(), lastText: label.slice(0, 80), lastSenderId: uid }, { merge: true });
+          if (pendingDm && pendingDm.id === cur.id) pendingDm = null;
+        }
+      } catch (e) {}
+    }
+
+    async function recordVoice() {
+      if (!current || !canPost()) return;
+      if (!navigator.mediaDevices || !window.MediaRecorder) { alert('Voice messages are not supported on this browser.'); return; }
+      let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { alert('Please allow the microphone to send a voice message.'); return; }
+      const mt = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = new MediaRecorder(stream, mt ? { mimeType: mt, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 });
+      const chunks = []; let cancelled = false, t0 = Date.now(), timer = null;
+      rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      const { ov, m } = overlay(true);
+      const status = el('div', 'recDot', '🔴 Recording… 0:00'); status.style.cssText = 'font-size:1.1rem;text-align:center;padding:.8rem 0;';
+      const cancel = el('button', 'ghost', 'Cancel'), stop = el('button', 'action', '⏹ Stop');
+      const btns = el('div', 'mbtns'); btns.append(cancel, stop);
+      m.append(el('h3', '', 'Voice message'), status, btns);
+      const finish = () => { clearInterval(timer); if (rec.state !== 'inactive') rec.stop(); };
+      timer = setInterval(() => { const sec = (Date.now() - t0) / 1000; status.textContent = '🔴 Recording… ' + fmtDur(sec); if (sec >= MAX_REC) finish(); }, 400);
+      cancel.onclick = () => { cancelled = true; finish(); ov.remove(); };
+      stop.onclick = finish;
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        if (cancelled) return; ov.remove();
+        const dur = (Date.now() - t0) / 1000;
+        if (!chunks.length || dur < 1) { alert('That was too short. Please try again.'); return; }
+        const data = await readDataUrl(new Blob(chunks, { type: rec.mimeType || mt || 'audio/webm' }));
+        if (data.length > MAX_B64) { alert('That voice message is too long. Please keep it under 3 minutes.'); return; }
+        confirmSend({ kind: 'audio', name: 'voice-message', mime: (/data:([^;,]+)/.exec(data) || [])[1] || 'audio/webm', data, dur });
+      };
+      rec.start();
+    }
+
+    function mediaBlock(d, id) {
+      const ctx = { type: current.type, id: current.id }, mm = { id: d.mid, parts: d.mparts, mime: d.mmime, name: d.mname };
+      const wrap = el('div', 'mBlock');
+      if (d.mkind === 'image') {
+        const th = el('div', 'mImg'); if (d.mthumb) { const i = el('img'); i.src = d.mthumb; th.appendChild(i); } else th.textContent = '📷';
+        th.onclick = async () => { th.style.opacity = .5; try { showFile(mm, await fetchChat(ctx, mm)); } catch (e) { alert('Could not open this photo.'); } th.style.opacity = 1; };
+        wrap.appendChild(th);
+      } else if (d.mkind === 'audio') {
+        const b = el('button', 'mPlay', '▶ Voice message · ' + fmtDur(d.mdur)); b.type = 'button';
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = 'Loading…';
+          try { const a = el('audio'); a.controls = true; a.src = await fetchChat(ctx, mm); b.replaceWith(a); a.play().catch(() => {}); }
+          catch (e) { b.disabled = false; b.textContent = '⚠ Could not load. Tap to retry'; }
+        };
+        wrap.appendChild(b);
+      } else {
+        const f = el('button', 'mFile', '📄 ' + (d.mname || 'File') + ' · ' + fmtSize(d.msize)); f.type = 'button';
+        f.onclick = async () => { f.disabled = true; try { showFile(mm, await fetchChat(ctx, mm)); } catch (e) { alert('Could not open this file.'); } f.disabled = false; };
+        wrap.appendChild(f);
+      }
+      if (isAdmin) { const sv = el('button', 'mSave', d.savedTo ? '✅ Saved as ' + d.savedTo + ' (save again)' : '💾 Save to student folder'); sv.type = 'button'; sv.onclick = () => saveToFolder(d, id, ctx); wrap.appendChild(sv); }
+      return wrap;
+    }
+
+    /* admin: copy a chat file into the student's own folder (shows under Student files) */
+    function saveToFolder(d, msgId, ctx) {
+      const room = ctx.type === 'room' ? rooms.get(ctx.id) : null;
+      const choices = ctx.type !== 'room'
+        ? [[ctx.id, (pairMap(ctx.type).get(ctx.id) || {}).studentName || (pendingDm && pendingDm.id === ctx.id ? pendingDm.name : 'Student')]]
+        : Object.entries((room && room.memberNames) || {});
+      if (!choices.length) { alert('This room has no members to save for.'); return; }
+      const { ov, m } = overlay();
+      const stu = el('select'); choices.forEach(([id, nm]) => stu.appendChild(new Option(nm, id)));
+      if (choices.some(c => c[0] === d.senderId)) stu.value = d.senderId;
+      const lbl = el('select'); MEDIA_LABELS.forEach(l => lbl.appendChild(new Option(l, l))); lbl.value = d.mkind === 'image' ? 'Test paper' : 'Other';
+      const subj = el('input'); subj.type = 'text'; subj.maxLength = 60; subj.placeholder = 'Subject (optional) — e.g. Maths';
+      const note = el('input'); note.type = 'text'; note.maxLength = 120; note.placeholder = 'Note (optional) — e.g. Term 1';
+      const cancel = el('button', 'ghost', 'Cancel'); cancel.onclick = () => ov.remove();
+      const save = el('button', 'action', 'Save');
+      const btns = el('div', 'mbtns'); btns.append(cancel, save);
+      save.onclick = async () => {
+        save.disabled = true; save.textContent = 'Saving…';
+        try {
+          const data = await fetchChat(ctx, { id: d.mid, parts: d.mparts });
+          const sid = stu.value, st = db.collection('students').doc(sid), nid = st.collection('media').doc().id, parts = Math.ceil(data.length / CHUNK);
+          for (let n = 0; n < parts; n++) await st.collection('mediaData').doc(nid + '-' + n).set({ mid: nid, n, data: data.slice(n * CHUNK, (n + 1) * CHUNK) });
+          await st.collection('media').doc(nid).set({ label: lbl.value, subject: subj.value.trim(), note: note.value.trim(), name: (d.mname || 'file').slice(0, 80), mime: d.mmime || 'application/octet-stream', size: data.length, parts, thumb: d.mthumb || '', savedBy: 'admin', createdAt: TS() });
+          await msgCol(ctx).doc(msgId).update({ savedTo: lbl.value });
+          ov.remove(); alert('Saved ✅ You can find it under 🗂️ Student files.');
+        } catch (e) { save.disabled = false; save.textContent = 'Save'; alert('Could not save. Please publish the new Firestore rules first.'); }
+      };
+      m.append(el('h3', '', '💾 Save to student folder'), el('label', '', 'Student'), stu, el('label', '', 'What is it?'), lbl, subj, note, btns);
+    }
+
+    /* ---------- auto-clean: old chat messages and media are deleted on a schedule ---------- */
+    let retention = 0, waLink = '';
+    function watchSettings() {
+      db.collection('settings').doc('chat').onSnapshot(d => {
+        const x = d.exists ? d.data() : {};
+        retention = Number(x.retentionDays) || 0;
+        waLink = /^https:\/\//i.test(x.whatsappLink || '') ? String(x.whatsappLink) : '';
+        if (current) renderHead(); renderList();
+      }, () => {});
+    }
+    function cleanupDialog() {
+      const { ov, m } = overlay();
+      const sel = el('select'); [[0, 'Never (keep everything)'], [2, 'Older than 2 days'], [4, 'Older than 4 days'], [7, 'Older than 1 week'], [14, 'Older than 2 weeks']].forEach(([v, t]) => sel.appendChild(new Option(t, String(v))));
+      sel.value = String(retention);
+      const info = el('div', '', 'Every night, chat messages and their photos / voice notes / files older than this are deleted from all rooms and private chats. Anything you saved with 💾 stays safe in the student folder. The notice board is never cleaned.');
+      info.style.cssText = 'font-size:.8rem;color:var(--muted);line-height:1.5;';
+      const wa = el('input'); wa.type = 'text'; wa.maxLength = 300; wa.placeholder = 'https://chat.whatsapp.com/…'; wa.value = waLink;
+      const waInfo = el('div', '', 'Students see a "send lots of files on WhatsApp" shortcut at the top of their chat list. Leave empty to hide it.');
+      waInfo.style.cssText = 'font-size:.78rem;color:var(--muted);';
+      const save = el('button', 'action', 'Save'), now = el('button', 'ghost danger', 'Clean now'), close = el('button', 'ghost', 'Close');
+      close.onclick = () => ov.remove();
+      save.onclick = async () => {
+        save.disabled = true;
+        const link = wa.value.trim();
+        if (link && !/^https:\/\//i.test(link)) { alert('The WhatsApp link must start with https://'); save.disabled = false; return; }
+        try { await db.collection('settings').doc('chat').set({ retentionDays: Number(sel.value), whatsappLink: link, updatedAt: TS() }); ov.remove(); }
+        catch (e) { save.disabled = false; alert('Could not save. Please publish the new Firestore rules first.'); }
+      };
+      now.onclick = async () => {
+        const days = Number(sel.value); if (!days) { alert('Pick 2, 4, 7 or 14 days first.'); return; }
+        if (!confirm('Delete everything older than ' + days + ' days from all chats now? Files you did not save with 💾 are lost for good.')) return;
+        now.disabled = true; now.textContent = 'Cleaning…';
+        try { const r = await firebase.app().functions('asia-south2').httpsCallable('cleanChatsNow')({ days }); const x = r.data || {}; alert('Done. Deleted ' + (x.messages || 0) + ' messages and ' + (x.files || 0) + ' file parts.'); }
+        catch (e) { alert('Could not clean right now: ' + (e.message || e)); }
+        now.disabled = false; now.textContent = 'Clean now';
+      };
+      const btns = el('div', 'mbtns'); btns.append(now, close, save);
+      m.append(el('h3', '', '⚙ Chat settings'), el('label', '', '🧹 Auto-clean rooms and private chats'), sel, info, el('label', '', '📲 WhatsApp group link (for sending lots of files)'), wa, waInfo, btns);
+    }
+
+    /* ---------- admin: download every file in a chat, then delete them ---------- */
+    async function deleteMessages(ctx, docs) {
+      const media = mediaCol(ctx); let batch = db.batch(), ops = 0;
+      const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
+      for (const d of docs) {
+        const m = d.data();
+        if (m.mid && m.mparts) for (let n = 0; n < m.mparts; n++) { batch.delete(media.doc(m.mid + '-' + n)); if (++ops >= 400) await flush(); }
+        batch.delete(d.ref); if (++ops >= 400) await flush();
+      }
+      await flush();
+    }
+    const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg', 'application/pdf': 'pdf', 'application/msword': 'doc', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx' };
+    const safe = x => String(x || '').replace(/[^a-z0-9._-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'file';
+    async function downloadChatMedia() {
+      if (!current || !isAdmin) return;
+      if (!window.JSZip) { alert('The download tool did not load. Please check your internet and refresh the page.'); return; }
+      const cur = current, ctx = { type: cur.type, id: cur.id };
+      let snap; try { snap = await msgCol(ctx).orderBy('createdAt').get(); } catch (e) { alert('Could not read this chat.'); return; }
+      const docs = snap.docs, media = docs.filter(d => d.data().mid);
+      if (!media.length) { alert('There are no photos, voice notes or files in this chat.'); return; }
+      const bytes = media.reduce((n, d) => n + (d.data().msize || 0) * 0.75, 0);
+      if (!confirm('Download ' + media.length + ' file' + (media.length === 1 ? '' : 's') + ' (about ' + (bytes / 1048576).toFixed(1) + ' MB) from "' + cur.title + '" as one zip?')) return;
+      const { ov, m } = overlay(true); const st = el('div', '', 'Starting…'); st.style.cssText = 'text-align:center;padding:1rem 0;font-weight:600;';
+      m.append(el('h3', '', '⬇️ Downloading'), st);
+      try {
+        const zip = new JSZip(), lines = [];
+        docs.forEach(d => { const x = d.data(), ms = tsMs(x.createdAt); lines.push('[' + (ms ? new Date(ms).toLocaleString('en-IN') : '') + '] ' + (x.senderName || '') + ': ' + (x.text || '')); });
+        zip.file('chat.txt', lines.join('\n'));
+        let i = 0;
+        for (const d of media) {
+          const x = d.data(); i++; st.textContent = 'File ' + i + ' of ' + media.length + '…';
+          const data = await fetchChat(ctx, { id: x.mid, parts: x.mparts });
+          const ms = tsMs(x.createdAt), when = ms ? new Date(ms).toISOString().slice(0, 16).replace('T', '_').replace(':', '') : '';
+          let base = safe((x.mname || 'file').replace(/\.[^.]+$/, '')); const ext = (/\.([a-z0-9]+)$/i.exec(x.mname || '') || [])[1] || EXT[x.mmime] || 'bin';
+          zip.file(String(i).padStart(3, '0') + '_' + safe(x.senderName) + '_' + when + '_' + base + '.' + ext, data.slice(data.indexOf(',') + 1), { base64: true });
+        }
+        st.textContent = 'Making the zip…';
+        const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'coradix-' + safe(cur.title) + '-' + new Date().toISOString().slice(0, 10) + '.zip';
+        document.body.appendChild(a); a.click(); a.remove();
+        ov.remove();
+        if (confirm('Downloaded ✅ Check your Downloads folder.\n\nDelete these ' + media.length + ' file(s) from the server now? (The text messages stay.) This cannot be undone.')) {
+          await deleteMessages(ctx, media);
+          alert('Deleted from the server.');
+        }
+      } catch (e) { ov.remove(); alert('Download stopped: ' + (e.message || e) + '. Nothing was deleted.'); }
+    }
+    async function clearChat() {
+      if (!current || !isAdmin) return;
+      const cur = current, ctx = { type: cur.type, id: cur.id };
+      if (!confirm('Delete EVERYTHING in "' + cur.title + '" (all messages, photos, voice notes and files) for good?\n\nDownload the media first if you want to keep it.')) return;
+      try {
+        for (;;) { const sn = await msgCol(ctx).limit(50).get(); if (sn.empty) break; await deleteMessages(ctx, sn.docs); }
+        alert('Chat cleared.');
+      } catch (e) { alert('Could not clear the chat: ' + (e.message || e)); }
+    }
+
+    /* ---------- admin: clear one term's portions / dates / time table for every student ---------- */
+    async function clearTermDialog() {
+      let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
+      const { ov, m } = overlay();
+      const KS = [['portion', '📖 Exam portions'], ['exam', '📅 Exam dates'], ['marks', '📝 School marks'], ['timetable', '🗓️ School time table'], ['available', '🕒 Free hours']];
+      const boxes = KS.map(([k, t]) => { const c = el('input'); c.type = 'checkbox'; c.value = k; c.checked = k === 'portion' || k === 'exam'; const l = el('label', 'chk'); l.append(c, document.createTextNode(t)); m.appendChild(l); return c; });
+      const title = el('input'); title.type = 'text'; title.placeholder = 'Only this exam name (optional) e.g. Term 1'; title.maxLength = 60;
+      const note = el('div', '', 'Applies to every student. The exam name only filters portions, dates and marks; leave it empty to clear all of them. Time table and free hours have no exam name.');
+      note.style.cssText = 'font-size:.78rem;color:var(--muted);line-height:1.5;';
+      const cancel = el('button', 'ghost', 'Cancel'), go = el('button', 'action danger', 'Clear for all students'); cancel.onclick = () => ov.remove();
+      go.style.background = '#dc2626';
+      go.onclick = async () => {
+        const kinds = boxes.filter(b => b.checked).map(b => b.value); if (!kinds.length) { alert('Tick at least one thing to clear.'); return; }
+        const t = title.value.trim().toLowerCase();
+        if (!confirm('Delete the selected school info' + (t ? ' for "' + title.value.trim() + '"' : '') + ' for ALL ' + all.length + ' students? This cannot be undone.')) return;
+        go.disabled = true; go.textContent = 'Clearing…'; let n = 0;
+        try {
+          for (const stu of all) {
+            const sn = await db.collection('students').doc(stu.id).collection('school').where('kind', 'in', kinds).get();
+            let batch = db.batch(), ops = 0;
+            for (const d of sn.docs) {
+              const r = d.data(); if (t && ['portion', 'exam', 'marks'].includes(r.kind) && String(r.title || '').trim().toLowerCase() !== t) continue;
+              batch.delete(d.ref); n++; if (++ops >= 400) { await batch.commit(); batch = db.batch(); ops = 0; }
+            }
+            if (ops) await batch.commit();
+          }
+          ov.remove(); alert('Cleared ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + '.');
+          if (current && current.type === 'files') renderFiles();
+        } catch (e) { go.disabled = false; go.textContent = 'Clear for all students'; alert('Stopped: ' + (e.message || e)); }
+      };
+      const btns = el('div', 'mbtns'); btns.append(cancel, go);
+      m.insertBefore(el('h3', '', '🧹 Clear a term'), m.firstChild); m.append(title, note, btns);
+    }
+
+    /* ---------- student / parent: add school info (free hours, time table, exam dates, portions) ---------- */
+    const SDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const SKINDS = [
+      { k: 'available', tab: '🕒 Free hours', hint: 'When can your child attend classes? Add each free time slot.',
+        f: [['day', 'Day', 'select', SDAYS], ['start', 'From', 'time'], ['end', 'To', 'time'], ['note', 'Note (optional)', 'text']],
+        need: ['day', 'start', 'end'], line: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '), group: r => r.day, order: SDAYS },
+      { k: 'timetable', tab: '🗓️ Time table', hint: 'The weekly time table at school.',
+        f: [['day', 'Day', 'select', SDAYS], ['start', 'From', 'time'], ['end', 'To (optional)', 'time'], ['subject', 'Subject', 'text']],
+        need: ['day', 'start', 'subject'], line: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '), group: r => r.day, order: SDAYS },
+      { k: 'portion', tab: '📖 Exam portions', hint: 'What is in the syllabus for each exam.',
+        f: [['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['text', 'Portion (chapters / topics)', 'textarea']],
+        need: ['title', 'subject', 'text'], line: r => r.subject + ': ' + r.text, group: r => r.title },
+      { k: 'exam', tab: '📅 Exam dates', hint: 'The exam time table from school.',
+        f: [['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['date', 'Date', 'date'], ['start', 'Time (optional)', 'time']],
+        need: ['title', 'subject', 'date'], line: r => [fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '), group: r => r.title, sortBy: r => r.date }
+    ];
+    let schoolCur = 'available', schoolRows = [];
+    async function renderSchool() {
+      const box = $('special'); box.textContent = ''; box.appendChild(el('div', 'empty', 'Loading…'));
+      try { const sn = await db.collection('students').doc(uid).collection('school').get(); schoolRows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
+      catch (e) { box.textContent = ''; box.appendChild(el('div', 'warnBox', 'Could not load. Please try again in a moment.')); return; }
+      if (current && current.type === 'school') drawSchool();
+    }
+    function drawSchool() {
+      const box = $('special'); box.textContent = '';
+      const K = SKINDS.find(x => x.k === schoolCur) || SKINDS[0];
+      const tabs = el('div', 'chips');
+      SKINDS.forEach(x => { const b = el('button', 'ghost' + (x.k === K.k ? ' on' : ''), x.tab + ' (' + schoolRows.filter(r => r.kind === x.k).length + ')'); b.type = 'button'; b.onclick = () => { schoolCur = x.k; drawSchool(); }; tabs.appendChild(b); });
+      box.appendChild(tabs);
+      const card = el('div', 'nForm'); card.appendChild(el('div', '', K.hint));
+      const grid = el('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;'; const inputs = {};
+      K.f.forEach(([key, label, type, opts]) => {
+        const w = el('div'), l = el('label', '', label); l.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;'; let i;
+        if (type === 'select') { i = el('select'); opts.forEach(o => i.appendChild(new Option(o, o))); }
+        else if (type === 'textarea') { i = el('textarea'); i.rows = 3; i.maxLength = 1500; w.style.gridColumn = '1 / -1'; }
+        else { i = el('input'); i.type = type; i.maxLength = 80; }
+        i.style.cssText = 'width:100%;border:1.5px solid var(--border);border-radius:10px;padding:.5rem .7rem;font-family:inherit;font-size:.85rem;background:var(--card);color:var(--ink);';
+        inputs[key] = i; w.append(l, i); grid.appendChild(w);
+      });
+      const msg = el('div', '', ''); msg.style.cssText = 'font-size:.8rem;color:#b45309;';
+      const add = el('button', 'action', '＋ Add'); add.type = 'button';
+      add.onclick = async () => {
+        const data = { kind: K.k };
+        for (const [key] of K.f) { const v = inputs[key].value.trim(); if (v) data[key] = v; }
+        if (K.need.some(n => !data[n])) { msg.textContent = 'Please fill in: ' + K.need.map(n => K.f.find(f => f[0] === n)[1].replace(/ \(.*\)/, '')).join(', ') + '.'; return; }
+        if (data.start && data.end && data.end <= data.start) { msg.textContent = 'The end time must be after the start time.'; return; }
+        add.disabled = true;
+        try { data.createdAt = TS(); await db.collection('students').doc(uid).collection('school').add(data); await renderSchool(); }
+        catch (e) { msg.textContent = 'Could not save. Please try again.'; add.disabled = false; }
+      };
+      card.append(grid, add, msg); box.appendChild(card);
+      const mine = schoolRows.filter(r => r.kind === K.k);
+      if (!mine.length) { box.appendChild(el('div', 'empty', 'Nothing added yet.')); return; }
+      const groups = new Map(); mine.forEach(r => { const g = K.group(r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+      const names = [...groups.keys()]; if (K.order) names.sort((a, b) => K.order.indexOf(a) - K.order.indexOf(b)); else names.sort((a, b) => a.localeCompare(b));
+      names.forEach(g => {
+        const h = el('div', '', g); h.style.cssText = 'font-size:.78rem;font-weight:700;margin:.8rem 0 .2rem;'; box.appendChild(h);
+        groups.get(g).sort((a, b) => K.sortBy ? String(K.sortBy(a)).localeCompare(String(K.sortBy(b))) : String(a.start || '').localeCompare(String(b.start || ''))).forEach(r => {
+          const row = el('div', 'entry'); row.appendChild(el('span', '', K.line(r)));
+          const x = el('button', 'ghost danger', '✕'); x.type = 'button';
+          x.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); await renderSchool(); } catch (e) { alert('Could not delete.'); } };
+          row.appendChild(x); box.appendChild(row);
+        });
+      });
+    }
+
+    /* ---------- wiring ---------- */
+    function wireUi() {
+      $('btnSend').onclick = send;
+      $('msgInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+      $('btnBack').onclick = closeChat;
+      $('search').oninput = e => { query = e.target.value; renderList(); };
+      $('filters').querySelectorAll('button').forEach(b => b.onclick = () => {
+        filter = b.dataset.f; $('filters').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); renderList();
+      });
+      $('btnMenu').onclick = e => { e.stopPropagation(); const mp = $('menuPanel'); if (mp.style.display === 'none') { buildMenu(); mp.style.display = 'flex'; } else mp.style.display = 'none'; };
+      document.addEventListener('click', e => { const mp = $('menuPanel'); if (mp && mp.style.display !== 'none' && !mp.contains(e.target)) mp.style.display = 'none'; });
+      $('btnDl').onclick = downloadChatMedia;
+      $('btnClear').onclick = clearChat;
+      $('btnAttach').onclick = () => { if (current && canPost()) $('fileIn').click(); };
+      $('btnMic').onclick = recordVoice;
+      $('fileIn').onchange = async e => {
+        const f = e.target.files[0]; e.target.value = '';
+        if (!f || !current || !canPost()) return;
+        try { const pv = /^image\//.test(f.type) ? await prepImage(f) : await prepFile(f); if (pv) confirmSend(pv); }
+        catch (err) { alert('Could not read that file.'); }
+      };
+      $('btnRoomSettings').onclick = () => { if (current && current.type === 'room') roomEditor(current.id); };
+      $('btnFiles').onclick = () => { if (current && (current.type === 'dm' || current.type === 'test')) { filesUid = current.id; openChat({ key: 'files:all', type: 'files', id: 'all', title: 'Student files' }); } };
+    }
+  })();
+  </script>
+  <script src="push.js"></script>
+  <script src="pwa.js"></script>
+</body>
+</html>

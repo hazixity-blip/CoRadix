@@ -16,6 +16,12 @@
   main { max-width:1000px; margin:0 auto; padding:2rem 1.5rem 4rem; }
   .panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:1.4rem 1.6rem; margin-bottom:1.2rem; }
   .panel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.9rem; }
+  .kpanel { background:#fff; border:1.5px solid var(--blue); border-radius:10px; padding:1rem 1.3rem; margin-bottom:1.2rem; }
+  .kpanel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.6rem; }
+  .kpanel .kh { font-weight:700; font-size:0.82rem; margin:0.7rem 0 0.2rem; }
+  .kpanel .kg { background:var(--bg-soft); border-radius:8px; padding:0.45rem 0.7rem; margin-top:0.35rem; font-size:0.85rem; }
+  .kpanel .kg b { display:block; font-size:0.8rem; margin-bottom:0.15rem; }
+  .kpanel .kl { white-space:pre-wrap; padding:0.1rem 0; }
   label { display:block; font-size:0.75rem; font-weight:700; color:#3a3a3c; margin-bottom:0.3rem; }
   input, select, textarea {
     width:100%; font-family:'Inter',sans-serif; font-size:0.85rem; border:1.5px solid var(--border);
@@ -219,6 +225,11 @@
       </div>
 
       <div id="studentPanels" style="display:none;">
+        <div class="kpanel" id="keyInfo">
+          <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(from the student / parent: exam portions, school time table, free hours)</span></h3>
+          <div id="keyInfoBody"></div>
+          <a id="keyInfoFiles" href="chat.html#files:all" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:600;color:var(--blue);text-decoration:none;">📂 Open this student's photos &amp; files →</a>
+        </div>
         <div class="panel">
           <h3>🔗 Feedback Forms & Links</h3>
           <div class="row2">
@@ -582,11 +593,13 @@
       refreshSubjects();
       document.getElementById('sgAdminList').textContent = '';
       document.querySelectorAll('#studentPanels .count-badge').forEach(b => { b.textContent = ''; });
+      if (document.getElementById('keyInfoBody')) document.getElementById('keyInfoBody').textContent = '';
       collapseAllPanels();
       if (!selectedUid) return;
       const uid = selectedUid;
       Object.keys(SECTIONS).forEach(k => loadList(k));
       loadSuggestions();
+      if (window.loadKeyInfo) window.loadKeyInfo();
       const doc = await db.collection('students').doc(uid).get();
       if (uid !== selectedUid) return;
       const d = doc.data() || {};
@@ -1740,14 +1753,14 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
   const addP = find('Add a New Student'), calP = find('Class Slots'), selP = find('Select Student'), stuC = document.getElementById('studentPanels');
   if (!addP || !calP || !selP || !stuC) return;
   const sp = [...stuC.querySelectorAll(':scope > .panel')];
-  const G = { Classes: [3, 5, 8, 12], Fees: [4], Learning: [0, 6, 9, 11], Progress: [1, 2, 7, 10] };
+  const G = { Classes: [3, 5, 8], Fees: [4], Learning: [0, 6, 9, 11], Progress: [1, 2, 7, 10] };
   let tab = localStorage.getItem('adminTab') || 'cal', grp = localStorage.getItem('adminGrp') || 'Classes';
   if (!G[grp] && grp !== 'All') grp = 'Classes';
   const mk = (t, k, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'tabbtn'; b.textContent = t; b.onclick = fn; b.dataset.k = k; return b; };
   const bar = document.createElement('div'); bar.id = 'tabBar';
   [['cal', '📅 Calendar'], ['stu', '👤 Students'], ['add', '➕ Add student']].forEach(([k, t]) => bar.appendChild(mk(t, k, () => show(k))));
   const sub = document.createElement('div'); sub.id = 'subBar';
-  const grouped = sp.length === 13;
+  const grouped = sp.length === 12;
   if (grouped) [...Object.keys(G), 'All'].forEach(k => sub.appendChild(mk(k, k, () => { grp = k; localStorage.setItem('adminGrp', k); apply(); })));
   main.insertBefore(bar, main.firstChild); selP.after(sub);
   function apply() {
@@ -1768,6 +1781,42 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
 </script>
 
 
+<script>
+/* ===== Key info for the selected student: exam portions, school time table, free hours ===== */
+(function () {
+  const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const SECS = [
+    ['portion', '📖 Exam portions', r => r.title, r => r.subject + ': ' + r.text],
+    ['timetable', '🗓️ School time table', r => r.day, r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · ')],
+    ['available', '🕒 Free hours (when the child can attend)', r => r.day, r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · ')]
+  ];
+  window.loadKeyInfo = async function () {
+    const uid = selectedUid, box = document.getElementById('keyInfoBody'); if (!box || !uid) return;
+    const lk = document.getElementById('keyInfoFiles'); if (lk) lk.href = 'chat.html#files:' + encodeURIComponent(uid);
+    box.textContent = 'Loading…';
+    let rows = [];
+    try { const sn = await db.collection('students').doc(uid).collection('school').where('kind', 'in', ['portion', 'timetable', 'available']).get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
+    catch (e) { box.textContent = 'Could not load: ' + (e.message || e); return; }
+    if (uid !== selectedUid) return;
+    box.textContent = '';
+    if (!rows.length) { box.appendChild(el('div', 'empty-note', 'Nothing added yet. The student or parent can add these on their dashboard, or you can save a photo they send in chat.')); return; }
+    SECS.forEach(([k, title, grp, line]) => {
+      const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
+      box.appendChild(el('div', 'kh', title));
+      const groups = new Map();
+      mine.forEach(r => { const g = grp(r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+      let names = [...groups.keys()];
+      names = k === 'portion' ? names.sort((a, b) => a.localeCompare(b)) : names.sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b));
+      names.forEach(g => {
+        const card = el('div', 'kg'); card.appendChild(el('b', '', g));
+        groups.get(g).sort((a, b) => String(a.start || a.subject || '').localeCompare(String(b.start || b.subject || ''))).forEach(r => card.appendChild(el('div', 'kl', line(r))));
+        box.appendChild(card);
+      });
+    });
+  };
+})();
+</script>
 <script>
 /* ===== Teacher view: progress graph and insights for the selected student ===== */
 (function () {

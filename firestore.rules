@@ -153,6 +153,19 @@ service cloud.firestore {
     // matches the session's batchName. Admin (instructor) can read all.
     // ================================================================
     function signedIn() { return request.auth != null; }
+    // a chat message may carry one photo / voice note / file (stored in 'mediaData' chunks)
+    function mediaOk(d) {
+      return !('mid' in d) || (
+        d.mkind in ['image', 'audio', 'file']
+        && d.mid is string
+        && d.mparts is number && d.mparts >= 1 && d.mparts <= 7
+        && d.mname is string && d.mname.size() <= 80
+        && d.mmime is string && d.mmime.size() <= 100
+        && d.msize is number && d.msize <= 4300000
+        && (!('mthumb' in d) || (d.mthumb is string && d.mthumb.size() <= 30000))
+        && (!('mdur' in d) || d.mdur is number)
+      );
+    }
     function myStudentPath() { return /databases/$(database)/documents/students/$(request.auth.uid); }
     function canAccessSession(s) {
       return isAdmin()
@@ -240,7 +253,7 @@ service cloud.firestore {
         allow read: if signedIn() && (isAdmin() || request.auth.uid in room().memberIds);
         allow create: if signedIn()
           && (isAdmin() || (request.auth.uid in room().memberIds && room().studentsCanPost == true))
-          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'role', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'role', 'text', 'createdAt', 'mid', 'mkind', 'mname', 'mmime', 'msize', 'mparts', 'mthumb', 'mdur'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.role == (isAdmin() ? 'instructor' : 'student')
           && request.resource.data.senderName is string
@@ -250,7 +263,21 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && mediaOk(request.resource.data);
+        allow update: if signedIn() && isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedTo'])
+          && request.resource.data.savedTo is string;
+        allow delete: if signedIn() && isAdmin();
+      }
+
+      // photos / voice notes / files sent in this room (chunks)
+      match /mediaData/{chunkId} {
+        allow read: if signedIn() && (isAdmin() || request.auth.uid in room().memberIds);
+        allow create: if signedIn()
+          && (isAdmin() || (request.auth.uid in room().memberIds && room().studentsCanPost == true))
+          && request.resource.data.keys().hasOnly(['mid', 'n', 'data'])
+          && request.resource.data.data is string && request.resource.data.data.size() <= 800000;
         allow update: if false;
         allow delete: if signedIn() && isAdmin();
       }
@@ -273,7 +300,7 @@ service cloud.firestore {
         allow read: if signedIn() && (isAdmin() || request.auth.uid == studentUid);
         allow create: if signedIn()
           && (isAdmin() || (request.auth.uid == studentUid && exists(myStudentPath())))
-          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'role', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'role', 'text', 'createdAt', 'mid', 'mkind', 'mname', 'mmime', 'msize', 'mparts', 'mthumb', 'mdur'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.role == (isAdmin() ? 'instructor' : 'student')
           && request.resource.data.senderName is string
@@ -283,7 +310,69 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 1000
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          && mediaOk(request.resource.data);
+        allow update: if signedIn() && isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedTo'])
+          && request.resource.data.savedTo is string;
+        allow delete: if signedIn() && isAdmin();
+      }
+
+      // photos / voice notes / files sent in this private chat (chunks)
+      match /mediaData/{chunkId} {
+        allow read: if signedIn() && (isAdmin() || request.auth.uid == studentUid);
+        allow create: if signedIn()
+          && (isAdmin() || (request.auth.uid == studentUid && exists(myStudentPath())))
+          && request.resource.data.keys().hasOnly(['mid', 'n', 'data'])
+          && request.resource.data.data is string && request.resource.data.data.size() <= 800000;
+        allow update: if false;
+        allow delete: if signedIn() && isAdmin();
+      }
+    }
+
+    // NEW: TEST PAPERS - one private channel per student (answer sheets + marked copies). Emptied by a Cloud Function after 24 hours.
+    match /tests/{studentUid} {
+      allow read: if signedIn() && (isAdmin() || request.auth.uid == studentUid);
+      allow create, update: if signedIn() && (isAdmin()
+        || (request.auth.uid == studentUid
+            && exists(myStudentPath())
+            && request.resource.data.keys().hasOnly(['studentName', 'lastMessageAt', 'lastText', 'lastSenderId'])
+            && request.resource.data.studentName == get(myStudentPath()).data.name
+            && request.resource.data.lastMessageAt == request.time
+            && request.resource.data.lastSenderId == request.auth.uid
+            && request.resource.data.lastText is string
+            && request.resource.data.lastText.size() <= 80));
+      allow delete: if signedIn() && isAdmin();
+
+      match /messages/{messageId} {
+        allow read: if signedIn() && (isAdmin() || request.auth.uid == studentUid);
+        allow create: if signedIn()
+          && (isAdmin() || (request.auth.uid == studentUid && exists(myStudentPath())))
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'role', 'text', 'createdAt', 'mid', 'mkind', 'mname', 'mmime', 'msize', 'mparts', 'mthumb', 'mdur'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.role == (isAdmin() ? 'instructor' : 'student')
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName.size() > 0
+          && request.resource.data.senderName.size() <= 60
+          && (isAdmin() || request.resource.data.senderName == get(myStudentPath()).data.name)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.createdAt == request.time
+          && mediaOk(request.resource.data);
+        allow update: if signedIn() && isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['savedTo'])
+          && request.resource.data.savedTo is string;
+        allow delete: if signedIn() && isAdmin();
+      }
+
+      // photos / voice notes / files sent in this test-paper chat (chunks)
+      match /mediaData/{chunkId} {
+        allow read: if signedIn() && (isAdmin() || request.auth.uid == studentUid);
+        allow create: if signedIn()
+          && (isAdmin() || (request.auth.uid == studentUid && exists(myStudentPath())))
+          && request.resource.data.keys().hasOnly(['mid', 'n', 'data'])
+          && request.resource.data.data is string && request.resource.data.data.size() <= 800000;
         allow update: if false;
         allow delete: if signedIn() && isAdmin();
       }
@@ -305,6 +394,13 @@ service cloud.firestore {
         && request.resource.data.parts is number && request.resource.data.parts >= 1 && request.resource.data.parts <= 7
         && request.resource.data.thumb is string && request.resource.data.thumb.size() <= 30000
         && request.resource.data.createdAt == request.time;
+      allow create: if signedIn() && isAdmin()
+        && request.resource.data.keys().hasOnly(['label', 'subject', 'note', 'name', 'mime', 'size', 'parts', 'thumb', 'createdAt', 'savedBy'])
+        && request.resource.data.label in ['Time table', 'Exam dates', 'Exam portions', 'School marks', 'Test paper', 'Other']
+        && request.resource.data.size is number && request.resource.data.size <= 4300000
+        && request.resource.data.parts is number && request.resource.data.parts >= 1 && request.resource.data.parts <= 7
+        && request.resource.data.thumb is string && request.resource.data.thumb.size() <= 30000
+        && request.resource.data.createdAt == request.time;
       allow update: if false;
     }
     match /students/{studentId}/mediaData/{docId} {
@@ -312,7 +408,19 @@ service cloud.firestore {
       allow create: if signedIn() && request.auth.uid == studentId
         && request.resource.data.keys().hasOnly(['mid', 'n', 'data'])
         && request.resource.data.data is string && request.resource.data.data.size() <= 800000;
+      allow create: if signedIn() && isAdmin()
+        && request.resource.data.keys().hasOnly(['mid', 'n', 'data'])
+        && request.resource.data.data is string && request.resource.data.data.size() <= 800000;
       allow update: if false;
+    }
+
+    // NEW: chat settings (auto-clean days). Everyone signed in can read, only the admin changes it.
+    match /settings/{docId} {
+      allow read: if signedIn();
+      allow write: if signedIn() && isAdmin()
+        && request.resource.data.keys().hasOnly(['retentionDays', 'updatedAt', 'whatsappLink'])
+        && request.resource.data.retentionDays in [0, 2, 4, 7, 14]
+        && (!('whatsappLink' in request.resource.data) || (request.resource.data.whatsappLink is string && request.resource.data.whatsappLink.size() <= 300));
     }
 
     // NEW: NOTICE BOARD - only the admin writes; every student (and the admin) can read

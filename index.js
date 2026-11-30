@@ -9,6 +9,7 @@ const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
 const { getMessaging } = require('firebase-admin/messaging');
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 
 initializeApp();
 const db = getFirestore();
@@ -240,6 +241,15 @@ exports.notifyDmMessage = onDocumentCreated(Object.assign({ document: 'dms/{dmId
 });
 
 
+// test papers channel (one per student)
+exports.notifyTestMessage = onDocumentCreated(Object.assign({ document: 'tests/{tid}/messages/{msgId}' }, CHAT_OPTS), async (event) => {
+  const m = event.data && event.data.data(); if (!m) return;
+  const tid = event.params.tid;
+  if (m.role === 'instructor') await pushChat({ studentIds: [tid], notifyAdmins: false, senderId: m.senderId, title: '🧪 Test papers', body: m.text || '', chatKey: 'test:' + tid });
+  else await pushChat({ studentIds: [], notifyAdmins: true, senderId: m.senderId, title: '🧪 ' + (m.senderName || 'Student'), body: m.text || '', chatKey: 'test:' + tid });
+});
+
+
 /* ---------------- admin notifications: slot requests, cancellations, suggestions, school info ---------------- */
 const dayText = d => { try { return new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); } catch (e) { return d || ''; } };
 const slotText = s => [dayText(s.date), s.start && s.end ? s.start + '–' + s.end : s.start].filter(Boolean).join(' ');
@@ -290,6 +300,7 @@ exports.notifySchoolInfo = onDocumentCreated(Object.assign({ document: 'students
 
 exports.notifyMedia = onDocumentCreated(Object.assign({ document: 'students/{uid}/media/{mid}' }, CHAT_OPTS), async (event) => {
   const m = event.data && event.data.data(); if (!m) return;
+  if (m.savedBy === 'admin') return;   // the instructor filed it from a chat, no need to notify
   const st = await db.collection('students').doc(event.params.uid).get();
   const name = (st.exists && st.data().name) || 'A student';
   await pushTo({ notifyAdmins: true, senderId: event.params.uid, title: '📷 New photo / file', body: name + ' sent: ' + m.label + (m.subject ? ' · ' + m.subject : ''),
@@ -309,4 +320,54 @@ exports.notifyNotice = onDocumentCreated(Object.assign({ document: 'notices/{nid
     body: n.text || n.link || 'Open the notice board',
     tag: 'notice-' + event.params.nid, link: 'chat.html#notice:board', chatKey: 'notice:board'
   });
+});
+
+
+/* ---------------- auto-clean: delete old chat messages + their media (saved copies in student folders are untouched) ---------------- */
+async function purgeOld(parents, cutoff, dropEmptyParents) {
+  let messages = 0, files = 0;
+  for (const p of parents) {
+    const col = p.ref.collection('messages'), media = p.ref.collection('mediaData');
+    for (;;) {
+      const snap = await col.where('createdAt', '<', cutoff).limit(50).get();
+      if (snap.empty) break;
+      const batch = db.batch();
+      snap.forEach(d => {
+        const m = d.data();
+        if (m.mid && m.mparts) for (let n = 0; n < m.mparts; n++) { batch.delete(media.doc(m.mid + '-' + n)); files++; }
+        batch.delete(d.ref); messages++;
+      });
+      await batch.commit();
+    }
+    if (dropEmptyParents && (await col.limit(1).get()).empty) await p.ref.delete();
+  }
+  return { messages, files };
+}
+async function cleanChats(days) {
+  const cutoff = Timestamp.fromMillis(Date.now() - days * 24 * 60 * 60 * 1000);
+  const parents = [...(await db.collection('rooms').get()).docs, ...(await db.collection('dms').get()).docs];
+  return purgeOld(parents, cutoff, false);
+}
+
+// every hour: test-paper chats keep nothing older than 24 hours
+exports.cleanTestChats = onSchedule({ schedule: '0 * * * *', timeZone: 'Asia/Kolkata', region: 'asia-south2', maxInstances: 1, timeoutSeconds: 300 }, async () => {
+  const cutoff = Timestamp.fromMillis(Date.now() - 24 * 60 * 60 * 1000);
+  const r = await purgeOld((await db.collection('tests').get()).docs, cutoff, true);
+  if (r.messages) console.log('cleanTestChats', JSON.stringify(r));
+});
+
+// every night at 3:30 AM India time; reads the number of days the admin chose in the app (settings/chat)
+exports.cleanOldChats = onSchedule({ schedule: '30 3 * * *', timeZone: 'Asia/Kolkata', region: 'asia-south2', maxInstances: 1, timeoutSeconds: 540 }, async () => {
+  const s = await db.collection('settings').doc('chat').get();
+  const days = s.exists ? Number(s.data().retentionDays) : 0;
+  if (![2, 4, 7, 14].includes(days)) return;
+  console.log('cleanOldChats', days, JSON.stringify(await cleanChats(days)));
+});
+
+// "Clean now" button in the app (admin only)
+exports.cleanChatsNow = onCall({ region: 'asia-south2', cors: true, maxInstances: 3, timeoutSeconds: 540 }, async (request) => {
+  await requireAdmin(request);
+  const days = Number(request.data && request.data.days);
+  if (![2, 4, 7, 14].includes(days)) throw new HttpsError('invalid-argument', 'Pick 2, 4, 7 or 14 days.');
+  return await cleanChats(days);
 });
