@@ -16,6 +16,15 @@
   main { max-width:1000px; margin:0 auto; padding:2rem 1.5rem 4rem; }
   .panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:1.4rem 1.6rem; margin-bottom:1.2rem; }
   .panel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.9rem; }
+  #attPrompt { margin-bottom:1.2rem; }
+  #attPrompt .apCard { background:#fff; border:2px solid var(--blue); border-radius:12px; padding:1rem 1.2rem; margin-bottom:.7rem; box-shadow:0 4px 18px rgba(0,87,255,.12); }
+  #attPrompt .apHead { font-weight:700; font-size:.95rem; }
+  #attPrompt .apSub { font-size:.78rem; color:var(--muted); margin:.15rem 0 .6rem; }
+  #attPrompt .apRow { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.45rem 0; border-top:1px solid var(--border); }
+  #attPrompt .apName { flex:1 1 140px; font-weight:600; font-size:.88rem; }
+  #attPrompt .apBtn { border:1.5px solid var(--border); background:var(--bg-soft); border-radius:8px; padding:.4rem .8rem; font-weight:700; font-size:.8rem; cursor:pointer; font-family:inherit; }
+  #attPrompt .apBtn.p { border-color:#16a34a; color:#15803d; } #attPrompt .apBtn.l { border-color:#d97706; color:#b45309; } #attPrompt .apBtn.a { border-color:#dc2626; color:#b91c1c; }
+  #attPrompt .apDone { font-weight:700; font-size:.82rem; color:#15803d; }
   .kpanel { background:#fff; border:1.5px solid var(--blue); border-radius:10px; padding:1rem 1.3rem; margin-bottom:1.2rem; }
   .kpanel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.6rem; }
   .kpanel .kh { font-weight:700; font-size:0.82rem; margin:0.7rem 0 0.2rem; }
@@ -90,6 +99,7 @@
       </div>
     </header>
     <main>
+      <div id="attPrompt" style="display:none;"></div>
 
       <div class="panel">
         <h3>➕ Add a New Student Record</h3>
@@ -228,6 +238,7 @@
         <div class="kpanel" id="keyInfo">
           <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(from the student / parent: exam portions, school time table, free hours)</span></h3>
           <div id="keyInfoBody"></div>
+          <div id="marksForm"></div>
           <a id="keyInfoFiles" href="chat.html#files:all" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:600;color:var(--blue);text-decoration:none;">📂 Open this student's photos &amp; files →</a>
         </div>
         <div class="panel">
@@ -594,6 +605,7 @@
       document.getElementById('sgAdminList').textContent = '';
       document.querySelectorAll('#studentPanels .count-badge').forEach(b => { b.textContent = ''; });
       if (document.getElementById('keyInfoBody')) document.getElementById('keyInfoBody').textContent = '';
+      if (document.getElementById('marksForm')) document.getElementById('marksForm').textContent = '';
       collapseAllPanels();
       if (!selectedUid) return;
       const uid = selectedUid;
@@ -815,6 +827,7 @@
       links: {
         noun: 'link', col: 'links', btn: 'lnBtn', msg: 'lnStatus_msg', list: 'lnList',
         fields: { title: 'lnTitle', link: 'lnLink' }, keep: [], sort: byTitle,
+        extra: r => [{ label: '💬 Share', run: () => shareToChat('🔗 ' + r.title + '\n' + r.link) }],
         build: v => {
           if (!v.title || !v.link) return 'Title and link required.';
           if (badLink(v.link)) return 'That link type is not allowed.';
@@ -874,6 +887,7 @@
       materials: {
         noun: 'material', col: 'materials', btn: 'matBtn', msg: 'matStatus_msg', list: 'matList',
         fields: { subject: 'matSubject', title: 'matTitle', link: 'matLink' }, keep: ['subject'],
+        extra: r => [{ label: '💬 Share', run: () => shareToChat('📚 ' + r.title + (r.subject ? ' (' + r.subject + ')' : '') + '\n' + r.link) }],
         sort: (x, y) => subjectOf(x).localeCompare(subjectOf(y)) || byTitle(x, y),
         groupOf: d => subjectOf(d),
         build: v => {
@@ -1032,6 +1046,7 @@
         noun: 'assessment', col: 'assessments', btn: 'asBtn', msg: 'asStatus_msg', list: 'asList',
         fields: { title: 'asTitle', subject: 'asSubject', dueDate: 'asDue', type: 'asType', link: 'asLink', content: 'asText' },
         keep: ['subject', 'dueDate', 'type'], modePrefix: 'as',
+        extra: r => [{ label: '💬 Share', run: () => shareToChat('📝 Assessment: ' + r.title + (r.subject ? ' (' + r.subject + ')' : '') + (r.dueDate ? ' · due ' + r.dueDate : '') + '\n' + (r.type === 'text' || !r.link ? 'Open it under Assessments on your dashboard: ' + new URL('dashboard.html', location.href).href : r.link)) }],
         sort: (x, y) => subjectOf(x).localeCompare(subjectOf(y)) || String(y.dueDate || '').localeCompare(String(x.dueDate || '')),
         groupOf: d => subjectOf(d),
         build: v => {
@@ -1782,6 +1797,153 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
 
 
 <script>
+/* ===== Class started: one-click attendance for the students in that class ===== */
+(function () {
+  const box = document.getElementById('attPrompt'); if (!box) return;
+  let slots = [], done = {}, hidden = {};
+  try { hidden = JSON.parse(sessionStorage.getItem('apHidden') || '{}'); } catch (e) {}
+  const pad = n => String(n).padStart(2, '0');
+  const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const nowHM = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+  const t12 = t => { const [h, m] = String(t || '00:00').split(':').map(Number); return ((h % 12) || 12) + ':' + pad(m) + (h >= 12 ? ' PM' : ' AM'); };
+  const norm = x => { const v = (x || '').trim().toLowerCase(); return v === 'general' ? '' : v; };
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  function who(s) {
+    if (s.group) { const nm = s.allowedNames || {}; return (Array.isArray(s.joinedIds) ? s.joinedIds : []).map(id => [id, nm[id] || 'Student']); }
+    return s.bookedBy && s.bookedBy !== '__group__' ? [[s.bookedBy, s.bookedByName || 'Student']] : [];
+  }
+  async function checkMarked() {
+    for (const s of slots) for (const [sid] of who(s)) {
+      const key = s.id + ':' + sid; if (done[key]) continue;
+      try {
+        const sn = await db.collection('students').doc(sid).collection('attendance').where('date', '==', todayStr()).get();
+        const hit = sn.docs.find(d => { const x = d.data(); return (x.time || '') === s.start || (norm(s.subject) && norm(x.subject) === norm(s.subject)); });
+        if (hit) done[key] = hit.data().session || hit.data().status || 'Present';
+      } catch (e) {}
+    }
+  }
+  async function fetchSlots() {
+    try {
+      const sn = await db.collection('availability').where('date', '==', todayStr()).where('status', '==', 'confirmed').get();
+      slots = sn.docs.map(d => ({ id: d.id, ...d.data() }));
+      await checkMarked();
+    } catch (e) { slots = []; }
+    render();
+  }
+  async function mark(s, sid, status) {
+    const rec = { date: todayStr(), time: s.start, subject: (s.subject || '').trim(), preTask: 'Not assigned', session: status, postTask: 'Not assigned', status, notes: '' };
+    await db.collection('students').doc(sid).collection('attendance').add(rec);
+    done[s.id + ':' + sid] = status; render();
+    try { if (typeof selectedUid !== 'undefined' && selectedUid === sid && typeof loadList === 'function') loadList('attendance'); } catch (e) {}
+  }
+  function render() {
+    box.textContent = '';
+    const now = nowHM();
+    const act = slots.filter(s => s.start <= now && !hidden[s.id] && who(s).some(([sid]) => !done[s.id + ':' + sid])).sort((a, b) => a.start.localeCompare(b.start));
+    if (!act.length) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    act.forEach(s => {
+      const card = mk('div', 'apCard');
+      card.appendChild(mk('div', 'apHead', '🔔 Class time: ' + t12(s.start) + ' – ' + t12(s.end) + (s.subject ? ' · ' + s.subject : '') + (s.group ? ' (group class)' : '')));
+      card.appendChild(mk('div', 'apSub', 'Who came? Tap once for each student. It is added to their attendance.'));
+      who(s).forEach(([sid, name]) => {
+        const row = mk('div', 'apRow'); row.appendChild(mk('div', 'apName', name));
+        const st = done[s.id + ':' + sid];
+        if (st) row.appendChild(mk('div', 'apDone', '✓ ' + st));
+        else [['✅ Present', 'Present', 'p'], ['⏰ Late', 'Late', 'l'], ['❌ Absent', 'Absent', 'a']].forEach(([t, v, c]) => {
+          const b = mk('button', 'apBtn ' + c, t); b.type = 'button';
+          b.onclick = async () => { b.disabled = true; try { await mark(s, sid, v); } catch (e) { b.disabled = false; alert('Could not save attendance: ' + (e.message || e)); } };
+          row.appendChild(b);
+        });
+        card.appendChild(row);
+      });
+      const hide = mk('button', 'apBtn', 'Hide for now'); hide.type = 'button'; hide.style.marginTop = '.5rem';
+      hide.onclick = () => { hidden[s.id] = 1; try { sessionStorage.setItem('apHidden', JSON.stringify(hidden)); } catch (e) {} render(); };
+      card.appendChild(hide); box.appendChild(card);
+    });
+  }
+  auth.onAuthStateChanged(u => {
+    if (!u) return;
+    setTimeout(fetchSlots, 2500);
+    setInterval(render, 30000);
+    setInterval(fetchSlots, 10 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchSlots(); });
+  });
+})();
+</script>
+<script>
+/* ===== Share a material / assessment / link into a chat with one click ===== */
+window.shareToChat = function (text) {
+  return new Promise(resolve => {
+    const uid = selectedUid; if (!uid) { resolve('Pick a student first.'); return; }
+    const stuSel = document.getElementById('studentSelect');
+    const stuName = stuSel && stuSel.selectedOptions[0] ? stuSel.selectedOptions[0].textContent.split(' — ')[0] : 'Student';
+    const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:3000;display:flex;align-items:center;justify-content:center;padding:1rem;';
+    const m = document.createElement('div'); m.style.cssText = 'background:#fff;color:#111;border-radius:14px;padding:1.1rem 1.2rem;width:min(440px,100%);display:flex;flex-direction:column;gap:.6rem;max-height:90vh;overflow-y:auto;';
+    const done = msg => { ov.remove(); resolve(msg); };
+    const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:1rem;'; h.textContent = '💬 Share to a chat';
+    const pre = document.createElement('div'); pre.style.cssText = 'background:#f3f4f6;border-radius:8px;padding:.5rem .7rem;font-size:.8rem;white-space:pre-wrap;word-break:break-all;max-height:7rem;overflow:auto;'; pre.textContent = text;
+    const sel = document.createElement('select'); sel.style.cssText = 'padding:.5rem;border-radius:8px;border:1.5px solid #d1d5db;font-size:.9rem;';
+    sel.appendChild(new Option('💬 ' + stuName + ' (private chat)', 'dm'));
+    db.collection('rooms').get().then(sn => sn.docs.forEach(d => sel.appendChild(new Option('👥 ' + (d.data().name || 'Room'), 'room:' + d.id)))).catch(() => {});
+    const go = document.createElement('button'); go.textContent = 'Send'; go.style.cssText = 'padding:.6rem;border:none;border-radius:8px;background:#0057ff;color:#fff;font-weight:700;cursor:pointer;';
+    const cancel = document.createElement('button'); cancel.textContent = 'Cancel'; cancel.style.cssText = 'padding:.6rem;border:1px solid #d1d5db;border-radius:8px;background:#fff;cursor:pointer;';
+    cancel.onclick = () => done('Not shared.');
+    go.onclick = async () => {
+      go.disabled = true; go.textContent = 'Sending…';
+      const ts = firebase.firestore.FieldValue.serverTimestamp(), body = text.slice(0, 1000), preview = body.replace(/\s+/g, ' ').slice(0, 80);
+      const msg = { senderId: auth.currentUser.uid, senderName: (auth.currentUser.displayName || 'Instructor').slice(0, 60), role: 'instructor', text: body, createdAt: ts };
+      try {
+        if (sel.value === 'dm') {
+          await db.collection('dms').doc(uid).collection('messages').add(msg);
+          await db.collection('dms').doc(uid).set({ studentName: stuName, lastMessageAt: ts, lastText: preview, lastSenderId: auth.currentUser.uid }, { merge: true });
+        } else {
+          const rid = sel.value.slice(5);
+          await db.collection('rooms').doc(rid).collection('messages').add(msg);
+          await db.collection('rooms').doc(rid).update({ lastMessageAt: ts, lastText: preview, lastSenderId: auth.currentUser.uid });
+        }
+        done('Shared to the chat ✅');
+      } catch (e) { go.disabled = false; go.textContent = 'Send'; alert('Could not share: ' + (e.message || e)); }
+    };
+    m.append(h, pre, sel, go, cancel); ov.appendChild(m); document.body.appendChild(ov);
+  });
+};
+
+/* ===== Write a student's exam marks with a short analysis (shows in Key info and on the student's School info) ===== */
+(function () {
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  window.buildMarksForm = function () {
+    const wrap = document.getElementById('marksForm'); if (!wrap) return; wrap.textContent = '';
+    const det = mk('details'); det.appendChild(mk('summary', '', '➕ Write exam marks + analysis'));
+    det.querySelector('summary').style.cssText = 'cursor:pointer;font-weight:700;font-size:.85rem;margin-top:.7rem;';
+    const grid = mk('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin-top:.5rem;';
+    const F = {};
+    [['exam', 'Exam (Term 1, Half-yearly, Practical…)', 'text'], ['subject', 'Subject', 'text'], ['score', 'Marks scored', 'number'], ['max', 'Out of', 'number'], ['date', 'Date', 'date']].forEach(([k, label, type]) => {
+      const w = mk('div'), l = mk('label', '', label); l.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;';
+      const i = mk('input'); i.type = type; if (type === 'text') i.maxLength = 60; if (k === 'subject') i.setAttribute('list', 'subjectList'); if (k === 'exam') i.setAttribute('list', 'examNames');
+      F[k] = i; w.append(l, i); grid.appendChild(w);
+    });
+    const dl = mk('datalist'); dl.id = 'examNames'; ['Term 1', 'Term 2', 'Term 3', 'Half-yearly', 'Annual', 'Practical', 'Unit test', 'Quarterly'].forEach(n => dl.appendChild(new Option(n)));
+    const aw = mk('div'); aw.style.gridColumn = '1 / -1'; const al = mk('label', '', 'Analysis — what is going on (short)'); al.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;';
+    const an = mk('textarea'); an.rows = 3; an.maxLength = 600; an.placeholder = 'e.g. Strong in numericals, loses marks in theory answers. Needs more revision of Chapter 4.'; an.style.width = '100%'; F.analysis = an; aw.append(al, an); grid.appendChild(aw);
+    const msg = mk('div'); msg.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
+    const save = mk('button', 'mini', 'Save marks'); save.type = 'button'; save.style.marginTop = '.5rem';
+    save.onclick = async () => {
+      const uid = selectedUid; if (!uid) return;
+      const v = k => F[k].value.trim();
+      if (!v('exam') || !v('subject') || v('score') === '' || v('max') === '') { msg.textContent = 'Exam, subject, marks scored and out of are required.'; return; }
+      if (!(Number(v('max')) > 0) || Number(v('score')) < 0) { msg.textContent = 'Check the marks.'; return; }
+      const data = { kind: 'marks', title: v('exam'), subject: v('subject'), score: Number(v('score')), max: Number(v('max')), createdAt: firebase.firestore.FieldValue.serverTimestamp() };
+      if (v('date')) data.date = v('date'); if (v('analysis')) data.text = v('analysis');
+      save.disabled = true;
+      try { await db.collection('students').doc(uid).collection('school').add(data); ['score', 'max', 'analysis', 'subject'].forEach(k => F[k].value = ''); msg.textContent = ''; save.disabled = false; window.loadKeyInfo(); }
+      catch (e) { save.disabled = false; msg.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
+    };
+    det.append(grid, dl, msg, save); wrap.appendChild(det);
+  };
+})();
+</script>
+<script>
 /* ===== Key info for the selected student: exam portions, school time table, free hours ===== */
 (function () {
   const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -1789,18 +1951,21 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
   const SECS = [
     ['portion', '📖 Exam portions', r => r.title, r => r.subject + ': ' + r.text],
     ['timetable', '🗓️ School time table', r => r.day, r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · ')],
-    ['available', '🕒 Free hours (when the child can attend)', r => r.day, r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · ')]
+    ['available', '🕒 Free hours (when the child can attend)', r => r.day, r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · ')],
+    ['marks', '📝 Exam marks & analysis', r => r.title || r.note || 'Other', r => r.subject + ': ' + r.score + '/' + r.max + (Number(r.max) > 0 ? ' (' + Math.round(Number(r.score) / Number(r.max) * 100) + '%)' : '') + (r.date ? ' · ' + r.date : '') + (r.text ? '\n💬 ' + r.text : '')]
   ];
   window.loadKeyInfo = async function () {
     const uid = selectedUid, box = document.getElementById('keyInfoBody'); if (!box || !uid) return;
     const lk = document.getElementById('keyInfoFiles'); if (lk) lk.href = 'chat.html#files:' + encodeURIComponent(uid);
+    if (window.buildMarksForm && !document.getElementById('marksForm').firstChild) window.buildMarksForm();
     box.textContent = 'Loading…';
     let rows = [];
-    try { const sn = await db.collection('students').doc(uid).collection('school').where('kind', 'in', ['portion', 'timetable', 'available']).get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
+    try { const sn = await db.collection('students').doc(uid).collection('school').where('kind', 'in', ['portion', 'timetable', 'available', 'marks']).get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
     catch (e) { box.textContent = 'Could not load: ' + (e.message || e); return; }
     if (uid !== selectedUid) return;
     box.textContent = '';
-    if (!rows.length) { box.appendChild(el('div', 'empty-note', 'Nothing added yet. The student or parent can add these on their dashboard, or you can save a photo they send in chat.')); return; }
+    if (window.buildMarksForm && !document.getElementById('marksForm').firstChild) window.buildMarksForm();
+    if (!rows.length) { box.appendChild(el('div', 'empty-note', 'Nothing added yet. The student or parent can add portions, time table and free hours in their chat (School info). You write the marks here.')); return; }
     SECS.forEach(([k, title, grp, line]) => {
       const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
       box.appendChild(el('div', 'kh', title));
@@ -1810,7 +1975,11 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
       names = k === 'portion' ? names.sort((a, b) => a.localeCompare(b)) : names.sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b));
       names.forEach(g => {
         const card = el('div', 'kg'); card.appendChild(el('b', '', g));
-        groups.get(g).sort((a, b) => String(a.start || a.subject || '').localeCompare(String(b.start || b.subject || ''))).forEach(r => card.appendChild(el('div', 'kl', line(r))));
+        groups.get(g).sort((a, b) => String(a.start || a.subject || '').localeCompare(String(b.start || b.subject || ''))).forEach(r => {
+          const ln = el('div', 'kl', line(r));
+          if (k === 'marks') { const x = el('button', 'mini danger', '✕'); x.style.marginLeft = '.4rem'; x.onclick = async () => { if (!confirm('Delete these marks?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); window.loadKeyInfo(); } catch (e) { alert('Could not delete.'); } }; ln.appendChild(x); }
+          card.appendChild(ln);
+        });
         box.appendChild(card);
       });
     });
