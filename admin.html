@@ -34,7 +34,7 @@
   #attJoin .apBtn.p { border-color:#16a34a; color:#15803d; } #attJoin .apBtn.l { border-color:#d97706; color:#b45309; } #attJoin .apBtn.a { border-color:#dc2626; color:#b91c1c; }
   #attPrompt .apDone { font-weight:700; font-size:.82rem; color:#15803d; }
   #attJoin .apDone { font-weight:700; font-size:.82rem; color:#15803d; }
-  .kpanel { background:#fff; border:1.5px solid var(--blue); border-radius:10px; padding:1rem 1.3rem; margin-bottom:1.2rem; }
+  .kpanel { background:var(--card,#fff); border:1.5px solid var(--blue); border-radius:10px; padding:1rem 1.3rem; margin-bottom:1.2rem; }
   .kpanel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.6rem; }
   .kpanel .kh { font-weight:700; font-size:0.82rem; margin:0.7rem 0 0.2rem; }
   .kpanel .kg { background:var(--bg-soft); border-radius:8px; padding:0.45rem 0.7rem; margin-top:0.35rem; font-size:0.85rem; }
@@ -246,10 +246,10 @@
 
       <div id="studentPanels" style="display:none;">
         <div class="kpanel" id="keyInfo">
-          <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(exam schedule, portions and school marks — you, the student and the parent can all add)</span></h3>
+          <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(read-only view. To add or change exam dates, portions, marks and free hours, open Chats → ☰ → Student info)</span></h3>
           <div id="keyInfoBody"></div>
           <div id="marksForm"></div>
-          <a id="keyInfoFiles" href="chat.html#files:all" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:600;color:var(--blue);text-decoration:none;">📂 Open this student's photos &amp; files →</a>
+          <a id="keyInfoFiles" href="chat.html#files:all" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:600;color:var(--blue);text-decoration:none;">✏️ Add / edit in Chats → Student info →</a>
         </div>
         <div class="panel">
           <h3>🔗 Feedback Forms & Links</h3>
@@ -2105,58 +2105,7 @@ window.shareToChat = function (text) {
   }
   window.buildMarksForm = function () {
     const wrap = document.getElementById('marksForm'); if (!wrap) return; wrap.textContent = '';
-    const dl = mk('datalist'); dl.id = 'examNames'; EXAMS.forEach(n => dl.appendChild(new Option(n))); wrap.appendChild(dl);
-    const TYPES = [['Term', 'Term exam'], ['Assessment', 'Assessment exam']];
-    const sty = d => { d.querySelector('summary').style.cssText = 'cursor:pointer;font-weight:700;font-size:.85rem;margin-top:.7rem;'; };
-
-    /* --- 1) exam schedule + portion --- */
-    const d1 = mk('details'); d1.appendChild(mk('summary', '', '➕ Add exam schedule & portion')); sty(d1);
-    const g1 = mk('div'); g1.style.cssText = GRID; const A = {};
-    field(A, g1, 'type', 'Type', 'select', TYPES); field(A, g1, 'exam', 'Exam name (Term 1, Assessment 2…)', 'text'); field(A, g1, 'subject', 'Subject', 'text');
-    field(A, g1, 'date', 'Exam date', 'date'); field(A, g1, 'time', 'Time (optional)', 'time'); field(A, g1, 'portion', 'Portion (chapters / topics) — optional', 'textarea');
-    const bw = mk('label'); bw.style.cssText = 'display:flex;gap:.4rem;align-items:center;font-size:.8rem;margin-top:.5rem;';
-    const bc = mk('input'); bc.type = 'checkbox'; bc.style.cssText = 'width:auto;margin:0;'; bw.append(bc, document.createTextNode('Add for everyone in this student\'s batch'));
-    const m1 = mk('div'); m1.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
-    const s1 = mk('button', 'mini', 'Save schedule'); s1.type = 'button'; s1.style.marginTop = '.5rem';
-    s1.onclick = async () => {
-      const uid = selectedUid; if (!uid) return; const v = k => A[k].value.trim();
-      if (!v('exam') || !v('subject')) { m1.textContent = 'Exam name and subject are required.'; return; }
-      if (!v('date') && !v('portion')) { m1.textContent = 'Add an exam date, a portion, or both.'; return; }
-      s1.disabled = true; m1.textContent = 'Saving…';
-      try {
-        const ids = bc.checked ? await batchMates(uid) : [uid]; const b = db.batch();
-        ids.forEach(id => {
-          const col = db.collection('students').doc(id).collection('school');
-          const base = { title: v('exam'), subject: v('subject'), examType: v('type'), by: 'admin' };
-          if (v('date')) { const x = Object.assign({ kind: 'exam', date: v('date'), createdAt: TS() }, base); if (v('time')) x.start = v('time'); b.set(col.doc(), x); }
-          if (v('portion')) b.set(col.doc(), Object.assign({ kind: 'portion', text: v('portion'), createdAt: TS() }, base));
-        });
-        await b.commit(); ['subject', 'date', 'time', 'portion'].forEach(k => A[k].value = '');
-        m1.textContent = ids.length > 1 ? 'Saved for ' + ids.length + ' students ✅' : 'Saved ✅'; s1.disabled = false; window.loadKeyInfo(true);
-      } catch (e) { s1.disabled = false; m1.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
-    };
-    d1.append(g1, bw, m1, s1);
-
-    /* --- 2) school marks --- */
-    const d2 = mk('details'); d2.appendChild(mk('summary', '', '➕ Add school marks (marks the student got in school)')); sty(d2);
-    const g2 = mk('div'); g2.style.cssText = GRID; const F = {};
-    field(F, g2, 'type', 'Type', 'select', TYPES); field(F, g2, 'exam', 'Exam name', 'text'); field(F, g2, 'subject', 'Subject', 'text');
-    field(F, g2, 'score', 'Marks scored', 'number'); field(F, g2, 'max', 'Out of', 'number'); field(F, g2, 'date', 'Date', 'date');
-    field(F, g2, 'analysis', 'Analysis — what is going on (short, optional)', 'textarea'); F.analysis.placeholder = 'e.g. Strong in numericals, loses marks in theory answers.';
-    const m2 = mk('div'); m2.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
-    const s2 = mk('button', 'mini', 'Save marks'); s2.type = 'button'; s2.style.marginTop = '.5rem';
-    s2.onclick = async () => {
-      const uid = selectedUid; if (!uid) return; const v = k => F[k].value.trim();
-      if (!v('exam') || !v('subject') || v('score') === '' || v('max') === '') { m2.textContent = 'Exam, subject, marks scored and out of are required.'; return; }
-      if (!(Number(v('max')) > 0) || Number(v('score')) < 0 || Number(v('score')) > Number(v('max'))) { m2.textContent = 'Check the marks (scored cannot be more than out of).'; return; }
-      const data = { kind: 'marks', title: v('exam'), subject: v('subject'), score: Number(v('score')), max: Number(v('max')), examType: v('type'), by: 'admin', createdAt: TS() };
-      if (v('date')) data.date = v('date'); if (v('analysis')) data.text = v('analysis');
-      s2.disabled = true;
-      try { await db.collection('students').doc(uid).collection('school').add(data); ['score', 'max', 'analysis', 'subject'].forEach(k => F[k].value = ''); m2.textContent = 'Saved ✅'; s2.disabled = false; window.loadKeyInfo(true); }
-      catch (e) { s2.disabled = false; m2.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
-    };
-    d2.append(g2, m2, s2);
-    wrap.append(d1, d2);
+    // Adding now happens in Chats → ☰ → Student info (same screen the parents use).
   };
 })();
 </script>
@@ -2184,7 +2133,7 @@ window.shareToChat = function (text) {
     if (uid !== selectedUid) return;
     box.textContent = '';
     const del = (r, label) => { const x = el('button', 'mini danger', '✕'); x.style.marginLeft = '.4rem'; x.onclick = async () => { if (!confirm('Delete ' + label + '?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); window.loadKeyInfo(true); } catch (e) { alert('Could not delete.'); } }; return x; };
-    if (!rows.length) box.appendChild(el('div', 'empty-note', 'Nothing added yet. You or the parent / student can add exam dates, portions and school marks. Use the buttons below.'));
+    if (!rows.length) box.appendChild(el('div', 'empty-note', 'Nothing added yet. Add exam dates, portions and marks from Chats → ☰ → Student info.'));
     SECS.forEach(([k, title, grp, line, srt]) => {
       const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
       box.appendChild(el('div', 'kh', title));

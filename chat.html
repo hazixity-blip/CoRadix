@@ -349,7 +349,7 @@
         const td = tests.get(uid) || {};
         out.push({ key: 'test:' + uid, type: 'test', id: uid, title: 'Test papers', icon: '🧪', last: td.lastText || 'Send your answer sheets here · deleted after 24 hours', lastMs: tsMs(td.lastMessageAt), lastSender: td.lastSenderId || '', pinned: true });
       }
-      if (isAdmin) out.push({ key: 'files:all', type: 'files', id: 'all', title: 'Student files', icon: '🗂️', last: 'Exam papers, test papers, school info…', lastMs: 0, lastSender: '', pinned: true });
+      if (isAdmin) out.push({ key: 'files:all', type: 'files', id: 'all', title: 'Student info', icon: '🗂️', last: 'Pick a student: exam dates, portions, marks, free hours, files', lastMs: 0, lastSender: '', pinned: true });
       rooms.forEach((r, id) => out.push({ key: 'room:' + id, type: 'room', id, title: r.name || 'Room', icon: r.icon || '', last: r.lastText || '', lastMs: tsMs(r.lastMessageAt) || tsMs(r.createdAt), lastSender: r.lastSenderId || '' }));
       if (isAdmin) {
         dms.forEach((d, id) => out.push({ key: 'dm:' + id, type: 'dm', id, title: d.studentName || 'Student', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
@@ -379,7 +379,7 @@
         add('🏫', 'School info', () => openChat(find('school')));
         if (waLink) add('📲', 'Send many files on WhatsApp', () => window.open(waLink, '_blank', 'noopener'));
       } else {
-        add('🗂️', 'Student files', () => openChat(find('files')));
+        add('🗂️', 'Student info', () => openChat(find('files')));
         sep();
         add('➕', 'New room', () => roomEditor(null));
         add('➕', 'New private chat', () => pickStudentForDm());
@@ -477,7 +477,7 @@
       if (['notice', 'files', 'school'].includes(current.type)) {
         const isN = current.type === 'notice', isS = current.type === 'school';
         $('cTitle').textContent = current.title;
-        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add exam dates, portions, school marks and free hours — your instructor can see them' : 'Pick a student to see their photos, papers and school info';
+        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add exam dates, portions, school marks and free hours — your instructor can see them' : 'Pick a student, then add or see their exam dates, portions, marks and free hours';
         avatar($('cAv'), current.title, true, isN ? '📢' : isS ? '🏫' : '🗂️');
         $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none'; $('btnDl').style.display = 'none'; $('btnClear').style.display = 'none'; syncMore();
         $('composer').style.display = 'none'; $('roBar').style.display = 'none';
@@ -781,7 +781,7 @@
     }
     async function loadFiles(body) {
       const tok = ++filesTok, sid = filesUid; body.textContent = ''; fileData = null;
-      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to see everything they and their parents have sent: test papers, exam dates, portions and school marks.')); return; }
+      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to add or see their exam dates, exam portions, school marks and free hours, plus the photos and papers they sent.')); return; }
       body.appendChild(el('div', 'empty', 'Loading…'));
       let media = [], rows = [], schoolErr = '';
       try { const m = await db.collection('students').doc(sid).collection('media').get(); media = m.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); }
@@ -794,7 +794,10 @@
     function drawFiles(body) {
       const { sid, media, rows, schoolErr } = fileData; body.textContent = '';
       if (schoolErr) body.appendChild(el('div', 'warnBox', schoolErr));
-      if (!media.length && !rows.length && !schoolErr) { body.appendChild(el('div', 'empty', 'Nothing added by this student or parent yet.')); return; }
+      const schoolSec = el('div', 'sec'); schoolSec.appendChild(el('h4', '', '🏫 School info — exam dates, portions, marks, free hours'));
+      const schoolBox = el('div'); schoolSec.appendChild(schoolBox); body.appendChild(schoolSec);
+      schoolPanel(schoolBox, sid, rows, () => loadFiles(body), true, media);
+      if (!media.length) body.appendChild(el('div', 'empty', 'No photos or files sent by this student yet.'));
       if (media.length) {
         const sec = el('div', 'sec'); sec.appendChild(el('h4', '', '📷 Photos & files sent (' + media.length + ')'));
         const pickBtn = el('button', 'action', '☑️ Select & download (PDF / zip)'); pickBtn.type = 'button'; pickBtn.style.cssText = 'margin-top:.4rem;';
@@ -831,25 +834,6 @@
         });
         sec.appendChild(grid); body.appendChild(sec);
       }
-      FSECS.forEach(([k, title]) => {
-        const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
-        const sec = el('div', 'sec'); sec.appendChild(el('h4', '', title + ' (' + mine.length + ')'));
-        const groups = new Map();
-        mine.forEach(r => { const g = FGROUP[k](r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
-        let names = [...groups.keys()];
-        names = k === 'available' ? names.sort((a, b) => FDAYS.indexOf(a) - FDAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
-        names.forEach(g => {
-          const det = el('details'); det.open = true; det.appendChild(el('summary', '', g));
-          groups.get(g).sort((a, b) => String(a.date || a.start || '').localeCompare(String(b.date || b.start || ''))).forEach(r => {
-            const item = el('div', 'entry'); item.appendChild(el('span', '', FLINE[k](r)));
-            const del = el('button', 'ghost danger', 'Delete');
-            del.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(sid).collection('school').doc(r.id).delete(); loadFiles(body); } catch (e) { alert('Could not delete.'); } };
-            item.appendChild(del); det.appendChild(item);
-          });
-          sec.appendChild(det);
-        });
-        body.appendChild(sec);
-      });
     }
 
     /* ---------- media in chats: photos, voice messages, PDF / Word ---------- */
@@ -1210,20 +1194,32 @@
         f: [ETYPE, ['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['score', 'Marks scored', 'number'], ['max', 'Out of', 'number'], ['date', 'Date (optional)', 'date'], ['text', 'Note (optional)', 'textarea']],
         need: ['title', 'subject', 'score', 'max'], line: mline, group: r => r.title || r.note || 'Other', sortBy: r => r.date || '' }
     ];
-    let schoolCur = 'available', schoolRows = [];
+    let schoolCur = 'available', schoolRows = [], schoolMedia = [];
+    const UPL = { exam: ['Exam dates', 'the exam timetable'], portion: ['Exam portions', 'the exam portions'], marks: ['School marks', 'the marks card'] };
     async function renderSchool() {
       const box = $('special'); box.textContent = ''; box.appendChild(el('div', 'empty', 'Loading…'));
       try { const sn = await db.collection('students').doc(uid).collection('school').get(); schoolRows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
       catch (e) { box.textContent = ''; box.appendChild(el('div', 'warnBox', 'Could not load. Please try again in a moment.')); return; }
+      try { const mm = await db.collection('students').doc(uid).collection('media').get(); schoolMedia = mm.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); }
+      catch (e) { schoolMedia = []; }
       if (current && current.type === 'school') drawSchool();
     }
     function drawSchool() {
       const box = $('special'); box.textContent = '';
+      schoolPanel(box, uid, schoolRows, renderSchool, false, schoolMedia);
+    }
+    // Same screen for the parent (own info) and for you (any student you pick).
+    // Every entry shows who added it: you / the tutor / the parent.
+    function whoTag(r, asAdmin) {
+      if (asAdmin) return r.by === 'admin' ? '✏️ Added by you' : '👨‍👩‍👧 Added by parent';
+      return r.by === 'admin' ? '👩‍🏫 Added by your tutor' : '✏️ Added by you';
+    }
+    function schoolPanel(box, sid, rowsAll, reload, asAdmin, mediaAll) {
       const K = SKINDS.find(x => x.k === schoolCur) || SKINDS[0];
       const tabs = el('div', 'chips');
-      SKINDS.forEach(x => { const b = el('button', 'ghost' + (x.k === K.k ? ' on' : ''), x.tab + ' (' + schoolRows.filter(r => r.kind === x.k).length + ')'); b.type = 'button'; b.onclick = () => { schoolCur = x.k; drawSchool(); }; tabs.appendChild(b); });
+      SKINDS.forEach(x => { const b = el('button', 'ghost' + (x.k === K.k ? ' on' : ''), x.tab + ' (' + rowsAll.filter(r => r.kind === x.k).length + ')'); b.type = 'button'; b.onclick = () => { schoolCur = x.k; box.textContent = ''; schoolPanel(box, sid, rowsAll, reload, asAdmin, mediaAll); }; tabs.appendChild(b); });
       box.appendChild(tabs);
-      const card = el('div', 'nForm'); card.appendChild(el('div', '', K.hint));
+      const card = el('div', 'nForm'); card.appendChild(el('div', '', asAdmin ? K.hint.replace('your child', 'the child').replace('your', 'the') + ' (added by you)' : K.hint));
       const grid = el('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;'; const inputs = {};
       K.f.forEach(([key, label, type, opts]) => {
         const w = el('div'), l = el('label', '', label); l.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;'; let i;
@@ -1233,10 +1229,15 @@
         i.style.cssText = 'width:100%;border:1.5px solid var(--border);border-radius:10px;padding:.5rem .7rem;font-family:inherit;font-size:.85rem;background:var(--card);color:var(--ink);';
         inputs[key] = i; w.append(l, i); grid.appendChild(w);
       });
+      let batchChk = null;
+      if (asAdmin && (K.k === 'exam' || K.k === 'portion')) {
+        const bl = el('label', 'chk'); bl.style.marginTop = '.5rem'; batchChk = el('input'); batchChk.type = 'checkbox';
+        bl.append(batchChk, document.createTextNode('Add the same for everyone in this student\'s batch')); card.appendChild(bl);
+      }
       const msg = el('div', '', ''); msg.style.cssText = 'font-size:.8rem;color:#b45309;';
       const add = el('button', 'action', '＋ Add'); add.type = 'button';
       add.onclick = async () => {
-        const data = { kind: K.k };
+        const data = { kind: K.k, by: asAdmin ? 'admin' : 'parent' };
         for (const [key] of K.f) { const v = inputs[key].value.trim(); if (v) data[key] = v; }
         if (K.k === 'marks') {
           const sc = Number(data.score), mx = Number(data.max);
@@ -1246,23 +1247,80 @@
         if (K.need.some(n => !data[n])) { msg.textContent = 'Please fill in: ' + K.need.map(n => K.f.find(f => f[0] === n)[1].replace(/ \(.*\)/, '')).join(', ') + '.'; return; }
         if (data.start && data.end && data.end <= data.start) { msg.textContent = 'The end time must be after the start time.'; return; }
         add.disabled = true;
-        try { data.createdAt = TS(); await db.collection('students').doc(uid).collection('school').add(data); await renderSchool(); }
-        catch (e) { msg.textContent = 'Could not save. Please try again.'; add.disabled = false; }
+        try {
+          let ids = [sid];
+          if (batchChk && batchChk.checked) {
+            const all = await loadStudents(), me = all.find(x => x.id === sid);
+            if (me && me.batch) ids = all.filter(x => x.batch === me.batch).map(x => x.id);
+          }
+          const b = db.batch();
+          ids.forEach(id => b.set(db.collection('students').doc(id).collection('school').doc(), Object.assign({}, data, { createdAt: TS() })));
+          await b.commit(); await reload();
+        } catch (e) { msg.textContent = 'Could not save. Please try again.'; add.disabled = false; }
       };
-      if (K.readonly) { card.textContent = ''; card.appendChild(el('div', '', K.hint)); } else card.append(grid, add, msg);
+      card.append(grid, add, msg);
       box.appendChild(card);
-      if (K.k === 'marks') { const gr = el('div'); gr.style.cssText = 'margin:.9rem 0 .4rem;'; box.appendChild(gr); if (window.SchoolGraph) window.SchoolGraph.render(gr, schoolRows); }
-      const mine = schoolRows.filter(r => r.kind === K.k);
+      if (UPL[K.k]) {
+        const [label, what] = UPL[K.k];
+        const up = el('div', 'nForm');
+        up.appendChild(el('div', '', '📎 Easier and safer: upload a photo or PDF of ' + what + ' instead of typing it. It can be opened in the app any time.'));
+        const noteIn = el('input'); noteIn.type = 'text'; noteIn.maxLength = 80; noteIn.placeholder = 'Exam name (e.g. Term 1) — optional';
+        noteIn.style.cssText = 'width:100%;border:1.5px solid var(--border);border-radius:10px;padding:.5rem .7rem;font-family:inherit;font-size:.85rem;background:var(--card);color:var(--ink);margin-top:.4rem;';
+        const fi = el('input'); fi.type = 'file'; fi.accept = 'image/*,application/pdf,.pdf,.doc,.docx'; fi.style.display = 'none';
+        const ub = el('button', 'action', '📎 Choose photo / PDF'); ub.type = 'button'; ub.style.marginTop = '.4rem'; ub.onclick = () => fi.click();
+        const ust = el('div', '', ''); ust.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.3rem;';
+        fi.onchange = async () => {
+          const file = fi.files && fi.files[0]; fi.value = ''; if (!file) return;
+          ub.disabled = true; ust.textContent = 'Uploading…';
+          try {
+            const pv = /^image\//i.test(file.type) ? await prepImage(file) : await prepFile(file);
+            if (!pv) { ub.disabled = false; ust.textContent = ''; return; }
+            const stu = db.collection('students').doc(sid), nid = stu.collection('media').doc().id, parts = Math.ceil(pv.data.length / CHUNK);
+            for (let n = 0; n < parts; n++) await stu.collection('mediaData').doc(nid + '-' + n).set({ mid: nid, n, data: pv.data.slice(n * CHUNK, (n + 1) * CHUNK) });
+            const doc = { label, subject: '', note: noteIn.value.trim(), name: pv.name, mime: pv.mime, size: pv.data.length, parts, thumb: pv.thumb || '', createdAt: TS() };
+            if (asAdmin) doc.savedBy = 'admin';
+            await stu.collection('media').doc(nid).set(doc);
+            await reload();
+          } catch (e) { ust.textContent = 'Could not upload this file. Please try again (photos and PDFs under 3 MB).'; ub.disabled = false; }
+        };
+        up.append(noteIn, fi, ub, ust); box.appendChild(up);
+        const files = (mediaAll || []).filter(m => m.label === label);
+        if (files.length) {
+          const h = el('div', '', '📂 Uploaded (' + files.length + ')'); h.style.cssText = 'font-size:.78rem;font-weight:700;margin:.8rem 0 .2rem;'; box.appendChild(h);
+          files.forEach(m => {
+            const row = el('div', 'entry'); row.style.cursor = 'pointer';
+            const left = el('div'); left.style.cssText = 'display:flex;gap:.6rem;align-items:center;min-width:0;';
+            if (m.thumb) { const im = el('img'); im.src = m.thumb; im.style.cssText = 'width:44px;height:44px;object-fit:cover;border-radius:8px;flex:0 0 auto;'; left.appendChild(im); } else left.appendChild(el('span', '', '📄'));
+            const t = el('div'); t.style.cssText = 'min-width:0;white-space:normal;';
+            const when = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+            t.appendChild(el('div', '', (m.note ? m.note + ' · ' : '') + (m.name || 'file')));
+            const who = asAdmin ? (m.savedBy === 'admin' ? '✏️ Uploaded by you' : '👨‍👩‍👧 Uploaded by parent') : (m.savedBy === 'admin' ? '👩‍🏫 Uploaded by your tutor' : '✏️ Uploaded by you');
+            const sub = el('div', '', who + (when ? ' · ' + when : '')); sub.style.cssText = 'font-size:.7rem;color:var(--muted);'; t.appendChild(sub);
+            left.appendChild(t); row.appendChild(left);
+            row.onclick = async () => { try { row.style.opacity = .5; showFile(m, await fetchFile(sid, m)); } catch (e) { alert('Could not open this file.'); } row.style.opacity = 1; };
+            if (asAdmin || !m.savedBy) {
+              const x = el('button', 'ghost danger', '✕'); x.type = 'button';
+              x.onclick = async ev => { ev.stopPropagation(); if (!confirm('Delete this file?')) return; try { const stu = db.collection('students').doc(sid); for (let n = 0; n < m.parts; n++) await stu.collection('mediaData').doc(m.id + '-' + n).delete(); await stu.collection('media').doc(m.id).delete(); await reload(); } catch (e) { alert('Could not delete.'); } };
+              row.appendChild(x);
+            }
+            box.appendChild(row);
+          });
+        }
+      }
+      if (K.k === 'marks') { const gr = el('div'); gr.style.cssText = 'margin:.9rem 0 .4rem;'; box.appendChild(gr); if (window.SchoolGraph) window.SchoolGraph.render(gr, rowsAll); }
+      const mine = rowsAll.filter(r => r.kind === K.k);
       if (!mine.length) { box.appendChild(el('div', 'empty', 'Nothing added yet.')); return; }
       const groups = new Map(); mine.forEach(r => { const g = K.group(r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
       const names = [...groups.keys()]; if (K.order) names.sort((a, b) => K.order.indexOf(a) - K.order.indexOf(b)); else names.sort((a, b) => a.localeCompare(b));
       names.forEach(g => {
         const h = el('div', '', g); h.style.cssText = 'font-size:.78rem;font-weight:700;margin:.8rem 0 .2rem;'; box.appendChild(h);
         groups.get(g).sort((a, b) => K.sortBy ? String(K.sortBy(a)).localeCompare(String(K.sortBy(b))) : String(a.start || '').localeCompare(String(b.start || ''))).forEach(r => {
-          const row = el('div', 'entry'); row.appendChild(el('span', '', K.line(r)));
+          const row = el('div', 'entry'), txt = el('span', '', K.line(r));
+          const tag = el('div', '', whoTag(r, asAdmin)); tag.style.cssText = 'font-size:.7rem;color:var(--muted);margin-top:.15rem;white-space:normal;';
+          txt.appendChild(tag); row.appendChild(txt);
           const x = el('button', 'ghost danger', '✕'); x.type = 'button';
-          x.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); await renderSchool(); } catch (e) { alert('Could not delete.'); } };
-          if (!K.readonly && r.by !== 'admin') row.appendChild(x); box.appendChild(row);
+          x.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(sid).collection('school').doc(r.id).delete(); await reload(); } catch (e) { alert('Could not delete.'); } };
+          if (asAdmin || r.by !== 'admin') row.appendChild(x); box.appendChild(row);
         });
       });
     }
@@ -1391,7 +1449,7 @@
         catch (err) { alert('Could not read that file.'); }
       };
       $('btnRoomSettings').onclick = () => { if (current && current.type === 'room') roomEditor(current.id); };
-      $('btnFiles').onclick = () => { if (current && (current.type === 'dm' || current.type === 'test')) { filesUid = current.id; openChat({ key: 'files:all', type: 'files', id: 'all', title: 'Student files' }); } };
+      $('btnFiles').onclick = () => { if (current && (current.type === 'dm' || current.type === 'test')) { filesUid = current.id; openChat({ key: 'files:all', type: 'files', id: 'all', title: 'Student info' }); } };
     }
   })();
   </script>
