@@ -233,6 +233,8 @@
       const w = window.open('', '_blank');           // open the tab right away so pop-up blockers allow it
       try {
         const r = (await fns.httpsCallable('getMeetLink')({ sessionId })).data;
+        // One-click attendance: tell the instructor this student opened the class (shown at the top of the admin page)
+        if (!isInstructor) { try { await sessRef.collection('joins').doc(uid).set({ name: myName, joinedAt: firebase.firestore.FieldValue.serverTimestamp() }); } catch (e) { /* already recorded or offline: ignore */ } }
         if (w) w.location.href = r.meetLink;
         else { $('meetNote').innerHTML = ''; const a = document.createElement('a'); a.href = r.meetLink; a.target = '_blank'; a.rel = 'noopener'; a.style.color = '#9db4ff'; a.textContent = 'Tap here to open Google Meet'; $('meetNote').appendChild(a); }
       } catch (e) {

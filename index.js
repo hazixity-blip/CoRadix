@@ -292,6 +292,7 @@ exports.notifySuggestion = onDocumentCreated(Object.assign({ document: 'students
 const SCHOOL_LABEL = { timetable: 'school time table', exam: 'exam dates', portion: 'exam portions', marks: 'school marks', available: 'free hours' };
 exports.notifySchoolInfo = onDocumentCreated(Object.assign({ document: 'students/{uid}/school/{docId}' }, CHAT_OPTS), async (event) => {
   const s = event.data && event.data.data(); if (!s) return;
+  if (s.by === 'admin') return;   // entries the admin adds himself do not notify the admin
   const st = await db.collection('students').doc(event.params.uid).get();
   const name = (st.exists && st.data().name) || 'A student';
   await pushTo({ notifyAdmins: true, senderId: event.params.uid, title: '🏫 School info updated', body: name + ' added ' + (SCHOOL_LABEL[s.kind] || 'info'),

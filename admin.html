@@ -17,14 +17,23 @@
   .panel { background:#fff; border:1px solid var(--border); border-radius:10px; padding:1.4rem 1.6rem; margin-bottom:1.2rem; }
   .panel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.9rem; }
   #attPrompt { margin-bottom:1.2rem; }
+  #attJoin { margin-bottom:1.2rem; }
   #attPrompt .apCard { background:#fff; border:2px solid var(--blue); border-radius:12px; padding:1rem 1.2rem; margin-bottom:.7rem; box-shadow:0 4px 18px rgba(0,87,255,.12); }
+  #attJoin .apCard { background:#fff; border:2px solid var(--blue); border-radius:12px; padding:1rem 1.2rem; margin-bottom:.7rem; box-shadow:0 4px 18px rgba(0,87,255,.12); }
   #attPrompt .apHead { font-weight:700; font-size:.95rem; }
+  #attJoin .apHead { font-weight:700; font-size:.95rem; }
   #attPrompt .apSub { font-size:.78rem; color:var(--muted); margin:.15rem 0 .6rem; }
+  #attJoin .apSub { font-size:.78rem; color:var(--muted); margin:.15rem 0 .6rem; }
   #attPrompt .apRow { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.45rem 0; border-top:1px solid var(--border); }
+  #attJoin .apRow { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap; padding:.45rem 0; border-top:1px solid var(--border); }
   #attPrompt .apName { flex:1 1 140px; font-weight:600; font-size:.88rem; }
+  #attJoin .apName { flex:1 1 140px; font-weight:600; font-size:.88rem; }
   #attPrompt .apBtn { border:1.5px solid var(--border); background:var(--bg-soft); border-radius:8px; padding:.4rem .8rem; font-weight:700; font-size:.8rem; cursor:pointer; font-family:inherit; }
+  #attJoin .apBtn { border:1.5px solid var(--border); background:var(--bg-soft); border-radius:8px; padding:.4rem .8rem; font-weight:700; font-size:.8rem; cursor:pointer; font-family:inherit; }
   #attPrompt .apBtn.p { border-color:#16a34a; color:#15803d; } #attPrompt .apBtn.l { border-color:#d97706; color:#b45309; } #attPrompt .apBtn.a { border-color:#dc2626; color:#b91c1c; }
+  #attJoin .apBtn.p { border-color:#16a34a; color:#15803d; } #attJoin .apBtn.l { border-color:#d97706; color:#b45309; } #attJoin .apBtn.a { border-color:#dc2626; color:#b91c1c; }
   #attPrompt .apDone { font-weight:700; font-size:.82rem; color:#15803d; }
+  #attJoin .apDone { font-weight:700; font-size:.82rem; color:#15803d; }
   .kpanel { background:#fff; border:1.5px solid var(--blue); border-radius:10px; padding:1rem 1.3rem; margin-bottom:1.2rem; }
   .kpanel h3 { font-size:0.95rem; font-weight:700; margin-bottom:0.6rem; }
   .kpanel .kh { font-weight:700; font-size:0.82rem; margin:0.7rem 0 0.2rem; }
@@ -99,6 +108,7 @@
       </div>
     </header>
     <main>
+      <div id="attJoin" style="display:none;"></div>
       <div id="attPrompt" style="display:none;"></div>
 
       <div class="panel">
@@ -236,7 +246,7 @@
 
       <div id="studentPanels" style="display:none;">
         <div class="kpanel" id="keyInfo">
-          <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(from the student / parent: exam portions, school time table, free hours)</span></h3>
+          <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(exam schedule, portions and school marks — you, the student and the parent can all add)</span></h3>
           <div id="keyInfoBody"></div>
           <div id="marksForm"></div>
           <a id="keyInfoFiles" href="chat.html#files:all" style="display:inline-block;margin-top:0.7rem;font-size:0.8rem;font-weight:600;color:var(--blue);text-decoration:none;">📂 Open this student's photos &amp; files →</a>
@@ -1872,6 +1882,92 @@ auth.onAuthStateChanged(u => { if (u) setTimeout(loadSlots, 1500); });
 })();
 </script>
 <script>
+/* ===== One-click attendance when a student joins a live class (batch class made in "Live Classes") ===== */
+(function () {
+  const box = document.getElementById('attJoin'); if (!box) return;
+  let items = [], done = {}, hidden = {};
+  try { hidden = JSON.parse(sessionStorage.getItem('ajHidden') || '{}'); } catch (e) {}
+  const pad = n => String(n).padStart(2, '0');
+  const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const norm = x => (x || '').trim().toLowerCase();
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  async function fetchAll() {
+    try {
+      const now = new Date(), a = new Date(now.getFullYear(), now.getMonth(), now.getDate()), b = new Date(a.getTime() + 86400000);
+      const sn = await db.collection('sessions').where('startTime', '>=', firebase.firestore.Timestamp.fromDate(a)).where('startTime', '<', firebase.firestore.Timestamp.fromDate(b)).get();
+      const out = [];
+      for (const d of sn.docs) {
+        const s = d.data(); if (s.status === 'ended') continue;
+        const st = s.startTime.toDate(), en = s.endTime.toDate();
+        if (Date.now() < st.getTime() - 20 * 60000 || Date.now() > en.getTime() + 90 * 60000) continue;
+        const js = await d.ref.collection('joins').get(); if (js.empty) continue;
+        const date = ymd(st), time = hm(st), title = (s.title || '').trim();
+        const joined = [];
+        for (const j of js.docs) {
+          const key = d.id + ':' + j.id;
+          if (!done[key]) {
+            try {
+              const at = await db.collection('students').doc(j.id).collection('attendance').where('date', '==', date).get();
+              const hit = at.docs.find(x => { const v = x.data(); return (v.time || '') === time || (norm(title) && norm(v.subject) === norm(title)); });
+              if (hit) done[key] = hit.data().session || hit.data().status || 'Present';
+            } catch (e) {}
+          }
+          const jt = j.data().joinedAt && j.data().joinedAt.toDate ? hm(j.data().joinedAt.toDate()) : '';
+          joined.push({ id: j.id, name: j.data().name || 'Student', at: jt });
+        }
+        out.push({ id: d.id, title, batch: s.batchName || '', date, time, joined });
+      }
+      items = out;
+    } catch (e) { items = []; }
+    render();
+  }
+  async function mark(c, st, status) {
+    const rec = { date: c.date, time: c.time, subject: c.title, preTask: 'Not assigned', session: status, postTask: 'Not assigned', status, notes: '' };
+    await db.collection('students').doc(st.id).collection('attendance').add(rec);
+    done[c.id + ':' + st.id] = status; render();
+    try { if (typeof selectedUid !== 'undefined' && selectedUid === st.id && typeof loadList === 'function') loadList('attendance'); } catch (e) {}
+  }
+  function render() {
+    box.textContent = '';
+    const act = items.filter(c => !hidden[c.id] && c.joined.some(st => !done[c.id + ':' + st.id]));
+    if (!act.length) { box.style.display = 'none'; return; }
+    box.style.display = 'block';
+    act.forEach(c => {
+      const card = mk('div', 'apCard');
+      card.appendChild(mk('div', 'apHead', '🎥 ' + c.title + (c.batch ? ' · ' + c.batch : '') + ' — students are joining'));
+      card.appendChild(mk('div', 'apSub', 'These students just opened the class. One tap marks their attendance.'));
+      const pending = c.joined.filter(st => !done[c.id + ':' + st.id]);
+      if (pending.length > 1) {
+        const all = mk('button', 'apBtn p', '✅ Mark all ' + pending.length + ' present'); all.type = 'button'; all.style.marginBottom = '.4rem';
+        all.onclick = async () => { all.disabled = true; try { for (const st of pending) await mark(c, st, 'Present'); } catch (e) { all.disabled = false; alert('Could not save attendance: ' + (e.message || e)); } };
+        card.appendChild(all);
+      }
+      c.joined.forEach(st => {
+        const row = mk('div', 'apRow'); row.appendChild(mk('div', 'apName', st.name + (st.at ? ' · joined ' + st.at : '')));
+        const d = done[c.id + ':' + st.id];
+        if (d) row.appendChild(mk('div', 'apDone', '✓ ' + d));
+        else [['✅ Present', 'Present', 'p'], ['⏰ Late', 'Late', 'l']].forEach(([t, v, k]) => {
+          const b = mk('button', 'apBtn ' + k, t); b.type = 'button';
+          b.onclick = async () => { b.disabled = true; try { await mark(c, st, v); } catch (e) { b.disabled = false; alert('Could not save attendance: ' + (e.message || e)); } };
+          row.appendChild(b);
+        });
+        card.appendChild(row);
+      });
+      const hide = mk('button', 'apBtn', 'Hide for now'); hide.type = 'button'; hide.style.marginTop = '.5rem';
+      hide.onclick = () => { hidden[c.id] = 1; try { sessionStorage.setItem('ajHidden', JSON.stringify(hidden)); } catch (e) {} render(); };
+      card.appendChild(hide); box.appendChild(card);
+    });
+  }
+  auth.onAuthStateChanged(u => {
+    if (!u) return;
+    setTimeout(fetchAll, 2500);
+    setInterval(() => { if (!document.hidden) fetchAll(); }, 20000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchAll(); });
+  });
+})();
+</script>
+<script>
 /* ===== Share a material / assessment / link into a chat with one click ===== */
 window.shareToChat = function (text) {
   return new Promise(resolve => {
@@ -1909,80 +2005,138 @@ window.shareToChat = function (text) {
   });
 };
 
-/* ===== Write a student's exam marks with a short analysis (shows in Key info and on the student's School info) ===== */
+/* ===== School exams & marks (admin): exam schedule, portions, marks, improvement graph ===== */
 (function () {
   const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const LBL = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;';
+  const GRID = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin-top:.5rem;';
+  const EXAMS = ['Term 1', 'Term 2', 'Term 3', 'Half-yearly', 'Annual', 'Quarterly', 'Unit test', 'Assessment 1', 'Assessment 2', 'Practical'];
+  const TS = () => firebase.firestore.FieldValue.serverTimestamp();
+  function field(F, grid, key, label, type, opts) {
+    const w = mk('div'), l = mk('label', '', label); l.style.cssText = LBL; let i;
+    if (type === 'select') { i = mk('select'); opts.forEach(o => i.appendChild(new Option(o[1], o[0]))); }
+    else if (type === 'textarea') { i = mk('textarea'); i.rows = 3; i.maxLength = 600; w.style.gridColumn = '1 / -1'; i.style.width = '100%'; }
+    else { i = mk('input'); i.type = type; if (type === 'text') i.maxLength = 60; }
+    if (key === 'subject') i.setAttribute('list', 'subjectList'); if (key === 'exam') i.setAttribute('list', 'examNames');
+    F[key] = i; w.append(l, i); grid.appendChild(w);
+  }
+  async function batchMates(uid) {
+    const me = await db.collection('students').doc(uid).get(); const b = (me.data() || {}).batchName;
+    if (!b) return [uid];
+    const sn = await db.collection('students').where('batchName', '==', b).get(); const ids = sn.docs.map(d => d.id);
+    return ids.length ? ids : [uid];
+  }
   window.buildMarksForm = function () {
     const wrap = document.getElementById('marksForm'); if (!wrap) return; wrap.textContent = '';
-    const det = mk('details'); det.appendChild(mk('summary', '', '➕ Write exam marks + analysis'));
-    det.querySelector('summary').style.cssText = 'cursor:pointer;font-weight:700;font-size:.85rem;margin-top:.7rem;';
-    const grid = mk('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin-top:.5rem;';
-    const F = {};
-    [['exam', 'Exam (Term 1, Half-yearly, Practical…)', 'text'], ['subject', 'Subject', 'text'], ['score', 'Marks scored', 'number'], ['max', 'Out of', 'number'], ['date', 'Date', 'date']].forEach(([k, label, type]) => {
-      const w = mk('div'), l = mk('label', '', label); l.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;';
-      const i = mk('input'); i.type = type; if (type === 'text') i.maxLength = 60; if (k === 'subject') i.setAttribute('list', 'subjectList'); if (k === 'exam') i.setAttribute('list', 'examNames');
-      F[k] = i; w.append(l, i); grid.appendChild(w);
-    });
-    const dl = mk('datalist'); dl.id = 'examNames'; ['Term 1', 'Term 2', 'Term 3', 'Half-yearly', 'Annual', 'Practical', 'Unit test', 'Quarterly'].forEach(n => dl.appendChild(new Option(n)));
-    const aw = mk('div'); aw.style.gridColumn = '1 / -1'; const al = mk('label', '', 'Analysis — what is going on (short)'); al.style.cssText = 'display:block;font-size:.72rem;font-weight:700;margin-bottom:.2rem;';
-    const an = mk('textarea'); an.rows = 3; an.maxLength = 600; an.placeholder = 'e.g. Strong in numericals, loses marks in theory answers. Needs more revision of Chapter 4.'; an.style.width = '100%'; F.analysis = an; aw.append(al, an); grid.appendChild(aw);
-    const msg = mk('div'); msg.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
-    const save = mk('button', 'mini', 'Save marks'); save.type = 'button'; save.style.marginTop = '.5rem';
-    save.onclick = async () => {
-      const uid = selectedUid; if (!uid) return;
-      const v = k => F[k].value.trim();
-      if (!v('exam') || !v('subject') || v('score') === '' || v('max') === '') { msg.textContent = 'Exam, subject, marks scored and out of are required.'; return; }
-      if (!(Number(v('max')) > 0) || Number(v('score')) < 0) { msg.textContent = 'Check the marks.'; return; }
-      const data = { kind: 'marks', title: v('exam'), subject: v('subject'), score: Number(v('score')), max: Number(v('max')), createdAt: firebase.firestore.FieldValue.serverTimestamp() };
-      if (v('date')) data.date = v('date'); if (v('analysis')) data.text = v('analysis');
-      save.disabled = true;
-      try { await db.collection('students').doc(uid).collection('school').add(data); ['score', 'max', 'analysis', 'subject'].forEach(k => F[k].value = ''); msg.textContent = ''; save.disabled = false; window.loadKeyInfo(); }
-      catch (e) { save.disabled = false; msg.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
+    const dl = mk('datalist'); dl.id = 'examNames'; EXAMS.forEach(n => dl.appendChild(new Option(n))); wrap.appendChild(dl);
+    const TYPES = [['Term', 'Term exam'], ['Assessment', 'Assessment exam']];
+    const sty = d => { d.querySelector('summary').style.cssText = 'cursor:pointer;font-weight:700;font-size:.85rem;margin-top:.7rem;'; };
+
+    /* --- 1) exam schedule + portion --- */
+    const d1 = mk('details'); d1.appendChild(mk('summary', '', '➕ Add exam schedule & portion')); sty(d1);
+    const g1 = mk('div'); g1.style.cssText = GRID; const A = {};
+    field(A, g1, 'type', 'Type', 'select', TYPES); field(A, g1, 'exam', 'Exam name (Term 1, Assessment 2…)', 'text'); field(A, g1, 'subject', 'Subject', 'text');
+    field(A, g1, 'date', 'Exam date', 'date'); field(A, g1, 'time', 'Time (optional)', 'time'); field(A, g1, 'portion', 'Portion (chapters / topics) — optional', 'textarea');
+    const bw = mk('label'); bw.style.cssText = 'display:flex;gap:.4rem;align-items:center;font-size:.8rem;margin-top:.5rem;';
+    const bc = mk('input'); bc.type = 'checkbox'; bc.style.cssText = 'width:auto;margin:0;'; bw.append(bc, document.createTextNode('Add for everyone in this student\'s batch'));
+    const m1 = mk('div'); m1.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
+    const s1 = mk('button', 'mini', 'Save schedule'); s1.type = 'button'; s1.style.marginTop = '.5rem';
+    s1.onclick = async () => {
+      const uid = selectedUid; if (!uid) return; const v = k => A[k].value.trim();
+      if (!v('exam') || !v('subject')) { m1.textContent = 'Exam name and subject are required.'; return; }
+      if (!v('date') && !v('portion')) { m1.textContent = 'Add an exam date, a portion, or both.'; return; }
+      s1.disabled = true; m1.textContent = 'Saving…';
+      try {
+        const ids = bc.checked ? await batchMates(uid) : [uid]; const b = db.batch();
+        ids.forEach(id => {
+          const col = db.collection('students').doc(id).collection('school');
+          const base = { title: v('exam'), subject: v('subject'), examType: v('type'), by: 'admin' };
+          if (v('date')) { const x = Object.assign({ kind: 'exam', date: v('date'), createdAt: TS() }, base); if (v('time')) x.start = v('time'); b.set(col.doc(), x); }
+          if (v('portion')) b.set(col.doc(), Object.assign({ kind: 'portion', text: v('portion'), createdAt: TS() }, base));
+        });
+        await b.commit(); ['subject', 'date', 'time', 'portion'].forEach(k => A[k].value = '');
+        m1.textContent = ids.length > 1 ? 'Saved for ' + ids.length + ' students ✅' : 'Saved ✅'; s1.disabled = false; window.loadKeyInfo(true);
+      } catch (e) { s1.disabled = false; m1.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
     };
-    det.append(grid, dl, msg, save); wrap.appendChild(det);
+    d1.append(g1, bw, m1, s1);
+
+    /* --- 2) school marks --- */
+    const d2 = mk('details'); d2.appendChild(mk('summary', '', '➕ Add school marks (marks the student got in school)')); sty(d2);
+    const g2 = mk('div'); g2.style.cssText = GRID; const F = {};
+    field(F, g2, 'type', 'Type', 'select', TYPES); field(F, g2, 'exam', 'Exam name', 'text'); field(F, g2, 'subject', 'Subject', 'text');
+    field(F, g2, 'score', 'Marks scored', 'number'); field(F, g2, 'max', 'Out of', 'number'); field(F, g2, 'date', 'Date', 'date');
+    field(F, g2, 'analysis', 'Analysis — what is going on (short, optional)', 'textarea'); F.analysis.placeholder = 'e.g. Strong in numericals, loses marks in theory answers.';
+    const m2 = mk('div'); m2.style.cssText = 'font-size:.8rem;color:#b45309;margin-top:.4rem;';
+    const s2 = mk('button', 'mini', 'Save marks'); s2.type = 'button'; s2.style.marginTop = '.5rem';
+    s2.onclick = async () => {
+      const uid = selectedUid; if (!uid) return; const v = k => F[k].value.trim();
+      if (!v('exam') || !v('subject') || v('score') === '' || v('max') === '') { m2.textContent = 'Exam, subject, marks scored and out of are required.'; return; }
+      if (!(Number(v('max')) > 0) || Number(v('score')) < 0 || Number(v('score')) > Number(v('max'))) { m2.textContent = 'Check the marks (scored cannot be more than out of).'; return; }
+      const data = { kind: 'marks', title: v('exam'), subject: v('subject'), score: Number(v('score')), max: Number(v('max')), examType: v('type'), by: 'admin', createdAt: TS() };
+      if (v('date')) data.date = v('date'); if (v('analysis')) data.text = v('analysis');
+      s2.disabled = true;
+      try { await db.collection('students').doc(uid).collection('school').add(data); ['score', 'max', 'analysis', 'subject'].forEach(k => F[k].value = ''); m2.textContent = 'Saved ✅'; s2.disabled = false; window.loadKeyInfo(true); }
+      catch (e) { s2.disabled = false; m2.textContent = 'Could not save: ' + (e.message || e) + ' (publish the new Firestore rules).'; }
+    };
+    d2.append(g2, m2, s2);
+    wrap.append(d1, d2);
   };
 })();
 </script>
 <script>
-/* ===== Key info for the selected student: exam portions, school time table, free hours ===== */
+/* ===== Key info for the selected student: exam schedule, portions, free hours, marks + improvement graph ===== */
 (function () {
   const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const fd = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return d; } };
+  const tag = r => r.examType ? '[' + r.examType + '] ' : '';
   const SECS = [
-    ['portion', '📖 Exam portions', r => r.title, r => r.subject + ': ' + r.text],
-    ['timetable', '🗓️ School time table', r => r.day, r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · ')],
-    ['available', '🕒 Free hours (when the child can attend)', r => r.day, r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · ')],
-    ['marks', '📝 Exam marks & analysis', r => r.title || r.note || 'Other', r => r.subject + ': ' + r.score + '/' + r.max + (Number(r.max) > 0 ? ' (' + Math.round(Number(r.score) / Number(r.max) * 100) + '%)' : '') + (r.date ? ' · ' + r.date : '') + (r.text ? '\n💬 ' + r.text : '')]
+    ['exam', '📅 Exam schedule', r => r.title, r => tag(r) + [fd(r.date), r.start, r.subject].filter(Boolean).join(' · '), (a, b) => String(a.date || '').localeCompare(String(b.date || ''))],
+    ['portion', '📖 Exam portions', r => r.title, r => tag(r) + r.subject + ': ' + r.text, (a, b) => String(a.subject || '').localeCompare(String(b.subject || ''))],
+    ['available', '🕒 Free hours (when the child can attend)', r => r.day, r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '), (a, b) => String(a.start || '').localeCompare(String(b.start || ''))]
   ];
-  window.loadKeyInfo = async function () {
+  const pctTxt = r => Number(r.max) > 0 ? ' (' + Math.round(Number(r.score) / Number(r.max) * 100) + '%)' : '';
+  window.loadKeyInfo = async function (keepForms) {
     const uid = selectedUid, box = document.getElementById('keyInfoBody'); if (!box || !uid) return;
     const lk = document.getElementById('keyInfoFiles'); if (lk) lk.href = 'chat.html#files:' + encodeURIComponent(uid);
     if (window.buildMarksForm && !document.getElementById('marksForm').firstChild) window.buildMarksForm();
     box.textContent = 'Loading…';
     let rows = [];
-    try { const sn = await db.collection('students').doc(uid).collection('school').where('kind', 'in', ['portion', 'timetable', 'available', 'marks']).get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
+    try { const sn = await db.collection('students').doc(uid).collection('school').where('kind', 'in', ['portion', 'exam', 'available', 'marks']).get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
     catch (e) { box.textContent = 'Could not load: ' + (e.message || e); return; }
     if (uid !== selectedUid) return;
     box.textContent = '';
-    if (window.buildMarksForm && !document.getElementById('marksForm').firstChild) window.buildMarksForm();
-    if (!rows.length) { box.appendChild(el('div', 'empty-note', 'Nothing added yet. The student or parent can add portions, time table and free hours in their chat (School info). You write the marks here.')); return; }
-    SECS.forEach(([k, title, grp, line]) => {
+    const del = (r, label) => { const x = el('button', 'mini danger', '✕'); x.style.marginLeft = '.4rem'; x.onclick = async () => { if (!confirm('Delete ' + label + '?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); window.loadKeyInfo(true); } catch (e) { alert('Could not delete.'); } }; return x; };
+    if (!rows.length) box.appendChild(el('div', 'empty-note', 'Nothing added yet. You or the parent / student can add exam dates, portions and school marks. Use the buttons below.'));
+    SECS.forEach(([k, title, grp, line, srt]) => {
       const mine = rows.filter(r => r.kind === k); if (!mine.length) return;
       box.appendChild(el('div', 'kh', title));
       const groups = new Map();
       mine.forEach(r => { const g = grp(r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
       let names = [...groups.keys()];
-      names = k === 'portion' ? names.sort((a, b) => a.localeCompare(b)) : names.sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b));
+      names = k === 'available' ? names.sort((a, b) => DAYS.indexOf(a) - DAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
       names.forEach(g => {
         const card = el('div', 'kg'); card.appendChild(el('b', '', g));
-        groups.get(g).sort((a, b) => String(a.start || a.subject || '').localeCompare(String(b.start || b.subject || ''))).forEach(r => {
-          const ln = el('div', 'kl', line(r));
-          if (k === 'marks') { const x = el('button', 'mini danger', '✕'); x.style.marginLeft = '.4rem'; x.onclick = async () => { if (!confirm('Delete these marks?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); window.loadKeyInfo(); } catch (e) { alert('Could not delete.'); } }; ln.appendChild(x); }
-          card.appendChild(ln);
-        });
+        groups.get(g).sort(srt).forEach(r => { const ln = el('div', 'kl', line(r)); if (k !== 'available') ln.appendChild(del(r, 'this entry')); card.appendChild(ln); });
         box.appendChild(card);
       });
     });
+    const marks = rows.filter(r => r.kind === 'marks');
+    box.appendChild(el('div', 'kh', '📝 School marks & improvement'));
+    const gbox = el('div'); gbox.style.cssText = 'margin:.4rem 0 .8rem;'; box.appendChild(gbox);
+    if (window.SchoolGraph) window.SchoolGraph.render(gbox, marks);
+    if (marks.length) {
+      const groups = new Map();
+      marks.forEach(r => { const g = r.title || r.note || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
+      [...groups.keys()].sort((a, b) => a.localeCompare(b)).forEach(g => {
+        const card = el('div', 'kg'); card.appendChild(el('b', '', g));
+        groups.get(g).sort((a, b) => String(a.subject || '').localeCompare(String(b.subject || ''))).forEach(r => {
+          const ln = el('div', 'kl', tag(r) + r.subject + ': ' + r.score + '/' + r.max + pctTxt(r) + (r.date ? ' · ' + fd(r.date) : '') + (r.text ? '\n💬 ' + r.text : '') + (r.by === 'admin' ? '' : '  (added by student / parent)'));
+          ln.appendChild(del(r, 'these marks')); card.appendChild(ln);
+        });
+        box.appendChild(card);
+      });
+    }
   };
 })();
 </script>
@@ -2117,6 +2271,7 @@ async function createLiveClass() {
 }
 auth.onAuthStateChanged(u => { if (u) setTimeout(lcInit, 1800); });
 </script>
+<script src="school-graph.js"></script>
 <script src="push-setup.js"></script>
 </body>
 </html>

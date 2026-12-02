@@ -341,7 +341,7 @@
       out.push({ key: 'notice:board', type: 'notice', id: 'board', title: 'Notice board', icon: '📢',
         last: n0 ? (n0.title || n0.text || n0.link || '') : (isAdmin ? 'Post announcements for everyone' : 'No notices yet'),
         lastMs: noticeLastMs(), lastSender: n0 ? (n0.senderId || '') : '', pinned: true });
-      if (!isAdmin) out.push({ key: 'school:me', type: 'school', id: 'me', title: 'School info', icon: '🏫', last: 'Add your time table, exam portions and free hours', lastMs: 0, lastSender: '', pinned: true });
+      if (!isAdmin) out.push({ key: 'school:me', type: 'school', id: 'me', title: 'School info', icon: '🏫', last: 'Add exam dates, portions, school marks and free hours', lastMs: 0, lastSender: '', pinned: true });
       if (waLink && !isAdmin) out.push({ key: 'wa:link', type: 'wa', id: 'wa', title: 'Sending lots of files? WhatsApp', icon: '📲', last: 'Tap to open the WhatsApp group', lastMs: 0, lastSender: '', pinned: true });
       if (isAdmin) {
         tests.forEach((d, id) => out.push({ key: 'test:' + id, type: 'test', id, title: d.studentName || 'Student', icon: '🧪', last: d.lastText || '', lastMs: tsMs(d.lastMessageAt), lastSender: d.lastSenderId || '' }));
@@ -477,7 +477,7 @@
       if (['notice', 'files', 'school'].includes(current.type)) {
         const isN = current.type === 'notice', isS = current.type === 'school';
         $('cTitle').textContent = current.title;
-        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add your time table, exam portions and free hours — your instructor can see them' : 'Pick a student to see their photos, papers and school info';
+        $('cSub').textContent = isN ? (isAdmin ? 'Only you can post here — everyone can read' : 'Announcements from your instructor') : isS ? 'Add exam dates, portions, school marks and free hours — your instructor can see them' : 'Pick a student to see their photos, papers and school info';
         avatar($('cAv'), current.title, true, isN ? '📢' : isS ? '🏫' : '🗂️');
         $('btnRoomSettings').style.display = 'none'; $('btnFiles').style.display = 'none'; $('btnDl').style.display = 'none'; $('btnClear').style.display = 'none'; syncMore();
         $('composer').style.display = 'none'; $('roBar').style.display = 'none';
@@ -738,17 +738,16 @@
     /* ---------- admin: pick a student and see their photos, papers and school info ---------- */
     let filesUid = '', filesLabel = 'All', fileData = null, filesTok = 0;
     const FDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-    const FLABELS = ['All', 'Test paper', 'Time table', 'Exam dates', 'Exam portions', 'School marks', 'Other'];
-    const FSECS = [['available', '🕒 Free hours (when the child can attend)'], ['timetable', '🗓️ School time table'], ['exam', '📅 Exam dates'], ['portion', '📖 Exam portions'], ['marks', '📝 School marks']];
+    const FLABELS = ['All', 'Test paper', 'Exam dates', 'Exam portions', 'School marks', 'Other'];
+    const FSECS = [['available', '🕒 Free hours (when the child can attend)'], ['exam', '📅 Exam dates'], ['portion', '📖 Exam portions'], ['marks', '📝 School marks']];
     const fdate = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
     const FLINE = {
       available: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '),
-      timetable: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '),
       exam: r => [fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '),
       portion: r => r.subject + ': ' + r.text,
       marks: r => { const p = Number(r.max) > 0 ? Math.round(Number(r.score) / Number(r.max) * 100) : null; return r.subject + ' · ' + r.score + '/' + r.max + (p !== null ? ' (' + p + '%)' : '') + (r.date ? ' · ' + fdate(r.date) : ''); }
     };
-    const FGROUP = { available: r => r.day, timetable: r => r.day, exam: r => r.title, portion: r => r.title, marks: r => (r.note || '') + ' — ' + (r.title || '') };
+    const FGROUP = { available: r => r.day, exam: r => r.title, portion: r => r.title, marks: r => r.title || r.note || 'Other' };
     async function fetchFile(sid, m) {
       let s = '';
       for (let n = 0; n < m.parts; n++) { const x = await db.collection('students').doc(sid).collection('mediaData').doc(m.id + '-' + n).get(); if (!x.exists) throw new Error('missing'); s += x.data().data; }
@@ -782,7 +781,7 @@
     }
     async function loadFiles(body) {
       const tok = ++filesTok, sid = filesUid; body.textContent = ''; fileData = null;
-      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to see everything they and their parents have sent: test papers, time tables, exam dates, portions and school marks.')); return; }
+      if (!sid) { body.appendChild(el('div', 'empty', 'Select a student to see everything they and their parents have sent: test papers, exam dates, portions and school marks.')); return; }
       body.appendChild(el('div', 'empty', 'Loading…'));
       let media = [], rows = [], schoolErr = '';
       try { const m = await db.collection('students').doc(sid).collection('media').get(); media = m.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.createdAt && b.createdAt.seconds) || 0) - ((a.createdAt && a.createdAt.seconds) || 0)); }
@@ -838,7 +837,7 @@
         const groups = new Map();
         mine.forEach(r => { const g = FGROUP[k](r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
         let names = [...groups.keys()];
-        names = (k === 'available' || k === 'timetable') ? names.sort((a, b) => FDAYS.indexOf(a) - FDAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
+        names = k === 'available' ? names.sort((a, b) => FDAYS.indexOf(a) - FDAYS.indexOf(b)) : names.sort((a, b) => a.localeCompare(b));
         names.forEach(g => {
           const det = el('details'); det.open = true; det.appendChild(el('summary', '', g));
           groups.get(g).sort((a, b) => String(a.date || a.start || '').localeCompare(String(b.date || b.start || ''))).forEach(r => {
@@ -855,7 +854,7 @@
 
     /* ---------- media in chats: photos, voice messages, PDF / Word ---------- */
     const CHUNK = 700000, MAX_B64 = 4150000, MAX_REC = 180;
-    const MEDIA_LABELS = ['Time table', 'Exam dates', 'Exam portions', 'School marks', 'Test paper', 'Other'];
+    const MEDIA_LABELS = ['Exam dates', 'Exam portions', 'School marks', 'Test paper', 'Other'];
     const fmtDur = x => { x = Math.max(0, Math.round(x || 0)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); };
     const fmtSize = n => { const b = (n || 0) * 0.75; return b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; };
     const msgCol = ctx => db.collection(baseCol(ctx.type)).doc(ctx.id).collection('messages');
@@ -1159,14 +1158,14 @@
       } catch (e) { alert('Could not clear the chat: ' + (e.message || e)); }
     }
 
-    /* ---------- admin: clear one term's portions / dates / time table for every student ---------- */
+    /* ---------- admin: clear one term's portions / dates / marks for every student ---------- */
     async function clearTermDialog() {
       let all; try { all = await loadStudents(); } catch (e) { alert('Could not load students.'); return; }
       const { ov, m } = overlay();
-      const KS = [['portion', '📖 Exam portions'], ['exam', '📅 Exam dates'], ['marks', '📝 School marks'], ['timetable', '🗓️ School time table'], ['available', '🕒 Free hours']];
+      const KS = [['portion', '📖 Exam portions'], ['exam', '📅 Exam dates'], ['marks', '📝 School marks'], ['available', '🕒 Free hours']];
       const boxes = KS.map(([k, t]) => { const c = el('input'); c.type = 'checkbox'; c.value = k; c.checked = k === 'portion' || k === 'exam'; const l = el('label', 'chk'); l.append(c, document.createTextNode(t)); m.appendChild(l); return c; });
       const title = el('input'); title.type = 'text'; title.placeholder = 'Only this exam name (optional) e.g. Term 1'; title.maxLength = 60;
-      const note = el('div', '', 'Applies to every student. The exam name only filters portions, dates and marks; leave it empty to clear all of them. Time table and free hours have no exam name.');
+      const note = el('div', '', 'Applies to every student. The exam name only filters portions, dates and marks; leave it empty to clear all of them. Free hours have no exam name.');
       note.style.cssText = 'font-size:.78rem;color:var(--muted);line-height:1.5;';
       const cancel = el('button', 'ghost', 'Cancel'), go = el('button', 'action danger', 'Clear for all students'); cancel.onclick = () => ov.remove();
       go.style.background = '#dc2626';
@@ -1193,24 +1192,23 @@
       m.insertBefore(el('h3', '', '🧹 Clear a term'), m.firstChild); m.append(title, note, btns);
     }
 
-    /* ---------- student / parent: add school info (free hours, time table, exam dates, portions) ---------- */
+    /* ---------- student / parent: add school info (free hours, exam dates, portions, marks) ---------- */
     const SDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const ETYPE = ['examType', 'Type', 'select', ['Term', 'Assessment']];
+    const mline = r => (r.examType ? '[' + r.examType + '] ' : '') + (r.subject || '') + ': ' + r.score + '/' + r.max + (Number(r.max) > 0 ? ' (' + Math.round(Number(r.score) / Number(r.max) * 100) + '%)' : '') + (r.date ? ' · ' + fdate(r.date) : '') + (r.text ? '\n💬 ' + r.text : '');
     const SKINDS = [
       { k: 'available', tab: '🕒 Free hours', hint: 'When can your child attend classes? Add each free time slot.',
         f: [['day', 'Day', 'select', SDAYS], ['start', 'From', 'time'], ['end', 'To', 'time'], ['note', 'Note (optional)', 'text']],
         need: ['day', 'start', 'end'], line: r => [r.start + ' – ' + r.end, r.note].filter(Boolean).join(' · '), group: r => r.day, order: SDAYS },
-      { k: 'timetable', tab: '🗓️ Time table', hint: 'The weekly time table at school.',
-        f: [['day', 'Day', 'select', SDAYS], ['start', 'From', 'time'], ['end', 'To (optional)', 'time'], ['subject', 'Subject', 'text']],
-        need: ['day', 'start', 'subject'], line: r => [r.start + (r.end ? ' – ' + r.end : ''), r.subject].join(' · '), group: r => r.day, order: SDAYS },
       { k: 'portion', tab: '📖 Exam portions', hint: 'What is in the syllabus for each exam.',
-        f: [['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['text', 'Portion (chapters / topics)', 'textarea']],
-        need: ['title', 'subject', 'text'], line: r => r.subject + ': ' + r.text, group: r => r.title },
-      { k: 'marks', tab: '📝 Marks', hint: 'Marks and comments written by your instructor.', f: [], need: [], readonly: true,
-        line: r => (r.subject || '') + ': ' + r.score + '/' + r.max + (Number(r.max) > 0 ? ' (' + Math.round(Number(r.score) / Number(r.max) * 100) + '%)' : '') + (r.date ? ' · ' + fdate(r.date) : '') + (r.text ? '\n💬 ' + r.text : ''),
-        group: r => r.title || r.note || 'Other', sortBy: r => r.date || '' },
-      { k: 'exam', tab: '📅 Exam dates', hint: 'The exam time table from school.',
-        f: [['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['date', 'Date', 'date'], ['start', 'Time (optional)', 'time']],
-        need: ['title', 'subject', 'date'], line: r => [fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '), group: r => r.title, sortBy: r => r.date }
+        f: [ETYPE, ['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['text', 'Portion (chapters / topics)', 'textarea']],
+        need: ['title', 'subject', 'text'], line: r => (r.examType ? '[' + r.examType + '] ' : '') + r.subject + ': ' + r.text, group: r => r.title },
+      { k: 'exam', tab: '📅 Exam dates', hint: 'The exam schedule from school.',
+        f: [ETYPE, ['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['date', 'Date', 'date'], ['start', 'Time (optional)', 'time']],
+        need: ['title', 'subject', 'date'], line: r => [r.examType ? '[' + r.examType + ']' : '', fdate(r.date), r.start, r.subject].filter(Boolean).join(' · '), group: r => r.title, sortBy: r => r.date },
+      { k: 'marks', tab: '📝 Marks', hint: 'Enter the marks your child got in school after each exam. The graph below shows the improvement from the previous exam.',
+        f: [ETYPE, ['title', 'Exam (e.g. Term 1)', 'text'], ['subject', 'Subject', 'text'], ['score', 'Marks scored', 'number'], ['max', 'Out of', 'number'], ['date', 'Date (optional)', 'date'], ['text', 'Note (optional)', 'textarea']],
+        need: ['title', 'subject', 'score', 'max'], line: mline, group: r => r.title || r.note || 'Other', sortBy: r => r.date || '' }
     ];
     let schoolCur = 'available', schoolRows = [];
     async function renderSchool() {
@@ -1240,6 +1238,11 @@
       add.onclick = async () => {
         const data = { kind: K.k };
         for (const [key] of K.f) { const v = inputs[key].value.trim(); if (v) data[key] = v; }
+        if (K.k === 'marks') {
+          const sc = Number(data.score), mx = Number(data.max);
+          if (data.score === undefined || data.max === undefined || isNaN(sc) || isNaN(mx) || mx <= 0 || sc < 0 || sc > mx) { msg.textContent = 'Check the marks: scored must be between 0 and out of.'; return; }
+          data.score = sc; data.max = mx;
+        }
         if (K.need.some(n => !data[n])) { msg.textContent = 'Please fill in: ' + K.need.map(n => K.f.find(f => f[0] === n)[1].replace(/ \(.*\)/, '')).join(', ') + '.'; return; }
         if (data.start && data.end && data.end <= data.start) { msg.textContent = 'The end time must be after the start time.'; return; }
         add.disabled = true;
@@ -1248,6 +1251,7 @@
       };
       if (K.readonly) { card.textContent = ''; card.appendChild(el('div', '', K.hint)); } else card.append(grid, add, msg);
       box.appendChild(card);
+      if (K.k === 'marks') { const gr = el('div'); gr.style.cssText = 'margin:.9rem 0 .4rem;'; box.appendChild(gr); if (window.SchoolGraph) window.SchoolGraph.render(gr, schoolRows); }
       const mine = schoolRows.filter(r => r.kind === K.k);
       if (!mine.length) { box.appendChild(el('div', 'empty', 'Nothing added yet.')); return; }
       const groups = new Map(); mine.forEach(r => { const g = K.group(r) || 'Other'; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); });
@@ -1258,7 +1262,7 @@
           const row = el('div', 'entry'); row.appendChild(el('span', '', K.line(r)));
           const x = el('button', 'ghost danger', '✕'); x.type = 'button';
           x.onclick = async () => { if (!confirm('Delete this entry?')) return; try { await db.collection('students').doc(uid).collection('school').doc(r.id).delete(); await renderSchool(); } catch (e) { alert('Could not delete.'); } };
-          if (!K.readonly) row.appendChild(x); box.appendChild(row);
+          if (!K.readonly && r.by !== 'admin') row.appendChild(x); box.appendChild(row);
         });
       });
     }
@@ -1393,5 +1397,6 @@
   </script>
   <script src="push.js"></script>
   <script src="pwa.js"></script>
+<script src="school-graph.js"></script>
 </body>
 </html>

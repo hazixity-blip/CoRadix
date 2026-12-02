@@ -181,6 +181,13 @@
         <div id="progBox"></div>
       </div>
 
+      <div class="panel" id="schoolPanel">
+        <h3>🎓 School Marks &amp; Exams</h3>
+        <div id="schoolExams"></div>
+        <div id="schoolGraph"></div>
+        <a href="chat.html" style="display:inline-block;margin-top:.8rem;font-size:.82rem;font-weight:700;color:var(--blue);text-decoration:none;">＋ Add school marks or exam details (open Chats → School info) →</a>
+      </div>
+
       <div class="panel">
         <h3>📈 Performance</h3>
         <div id="scoresList"></div>
@@ -1375,6 +1382,7 @@ function weekGrid(box, ws, evs, todayKey, iso) {
       }
 
       renderProgress();
+      try { loadSchool(uid); } catch (e) {}
       await loadBooking(uid);
       loadLive(student.batchName);
       await loadXp(uid);
@@ -1403,7 +1411,7 @@ main{padding-bottom:6rem !important}
 <script>
 (function () {
   const TABS = [['home', '🏠', 'Home'], ['class', '📅', 'Classes'], ['learn', '📚', 'Learn'], ['prog', '📈', 'Progress']];
-  const KEYS = [['School & Availability', 'class'], ['Live Classes', 'class'], ['Feedback Forms', 'learn'], ['Fees', 'home'], ['Rewards', 'home'], ['My Progress', 'prog'], ['Schedule', 'class'], ['Attendance', 'class'], ['Tasks', 'class'], ['Activities', 'learn'], ['Workflow', 'prog'], ['Certificate', 'prog'], ['Performance', 'prog'], ['Feedback', 'prog'], ['Materials', 'learn'], ['Assessments', 'learn']];
+  const KEYS = [['School & Availability', 'class'], ['Live Classes', 'class'], ['Feedback Forms', 'learn'], ['Fees', 'home'], ['Rewards', 'home'], ['My Progress', 'prog'], ['School Marks', 'prog'], ['Schedule', 'class'], ['Attendance', 'class'], ['Tasks', 'class'], ['Activities', 'learn'], ['Workflow', 'prog'], ['Certificate', 'prog'], ['Performance', 'prog'], ['Feedback', 'prog'], ['Materials', 'learn'], ['Assessments', 'learn']];
   const items = [];
   ['skillBadgeWrap', 'feeBanner', 'statsGrid'].forEach(id => { const el = document.getElementById(id); if (el) items.push([el, 'home']); });
   document.querySelectorAll('#appRoot main .panel').forEach(p => {
@@ -1431,6 +1439,35 @@ main{padding-bottom:6rem !important}
   }
   apply();
 })();
+</script>
+<script src="school-graph.js"></script>
+<script>
+/* School marks graph + upcoming exams (entered by the instructor, the student or the parent) */
+async function loadSchool(uid) {
+  const ex = document.getElementById('schoolExams'), gr = document.getElementById('schoolGraph'); if (!ex || !gr) return;
+  let rows = [];
+  try { const sn = await db.collection('students').doc(uid).collection('school').get(); rows = sn.docs.map(d => ({ id: d.id, ...d.data() })); }
+  catch (e) { gr.textContent = 'School marks could not be loaded right now.'; return; }
+  const fd = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); } catch (e) { return d; } };
+  const pad = n => String(n).padStart(2, '0'), t = new Date(), today = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
+  const up = rows.filter(r => r.kind === 'exam' && r.date && r.date >= today).sort((a, b) => a.date.localeCompare(b.date) || String(a.start || '').localeCompare(String(b.start || '')));
+  ex.textContent = '';
+  if (up.length) {
+    const h = document.createElement('div'); h.textContent = '📅 Upcoming exams'; h.style.cssText = 'font-weight:700;font-size:.85rem;margin-bottom:.4rem;'; ex.appendChild(h);
+    up.forEach(r => {
+      const por = rows.find(p => p.kind === 'portion' && String(p.title || '').trim().toLowerCase() === String(r.title || '').trim().toLowerCase() && String(p.subject || '').trim().toLowerCase() === String(r.subject || '').trim().toLowerCase());
+      const d = document.createElement('div'); d.style.cssText = 'padding:.45rem 0;border-top:1px solid var(--border);font-size:.85rem;';
+      const b = document.createElement('b'); b.textContent = (r.subject || '') + ' · ' + (r.title || ''); d.appendChild(b);
+      d.appendChild(document.createTextNode(' — ' + fd(r.date) + (r.start ? ', ' + r.start : '') + (r.examType ? ' [' + r.examType + ']' : '')));
+      if (por && por.text) { const p = document.createElement('div'); p.textContent = '📖 ' + por.text; p.style.cssText = 'font-size:.78rem;color:var(--muted);margin-top:.15rem;white-space:pre-wrap;'; d.appendChild(p); }
+      ex.appendChild(d);
+    });
+    ex.style.marginBottom = '1rem';
+  }
+  const hh = document.createElement('div'); hh.textContent = '📈 Improvement in school marks'; hh.style.cssText = 'font-weight:700;font-size:.85rem;margin-bottom:.4rem;'; gr.textContent = ''; gr.appendChild(hh);
+  const gb = document.createElement('div'); gr.appendChild(gb);
+  SchoolGraph.render(gb, rows);
+}
 </script>
 </body>
 </html>

@@ -51,13 +51,14 @@ service cloud.firestore {
         allow write: if request.auth != null && isAdmin();
       }
 
-      // NEW FIX: school info added by the student / parent
-      // (time table, exam dates, portions, marks, free hours)
+      // School info: free hours, exam dates, exam portions and school marks.
+      // The student / parent AND the admin can add entries. (The old school time table was removed.)
+      // examType = 'Term' or 'Assessment'; by = 'admin' on entries the admin adds (so no self-notification).
       match /school/{docId} {
         allow read, delete: if request.auth != null && (request.auth.uid == studentId || isAdmin());
-        allow create: if request.auth != null && request.auth.uid == studentId
-          && request.resource.data.kind in ['available', 'timetable', 'exam', 'portion', 'marks']
-          && request.resource.data.keys().hasOnly(['kind', 'day', 'start', 'end', 'note', 'title', 'subject', 'date', 'text', 'score', 'max', 'createdAt'])
+        allow create: if request.auth != null && (request.auth.uid == studentId || isAdmin())
+          && request.resource.data.kind in ['available', 'exam', 'portion', 'marks']
+          && request.resource.data.keys().hasOnly(['kind', 'day', 'start', 'end', 'note', 'title', 'subject', 'date', 'text', 'score', 'max', 'examType', 'by', 'createdAt'])
           && request.resource.data.createdAt == request.time;
         allow update: if false;
       }
@@ -188,6 +189,17 @@ service cloud.firestore {
       match /private/{docId} { allow read, write: if false; }
 
       function sess() { return get(/databases/$(database)/documents/sessions/$(sessionId)).data; }
+
+      // One-click attendance: a student's own "I opened the class" marker. Admin reads it and marks attendance.
+      match /joins/{joinId} {
+        allow read: if signedIn() && isAdmin();
+        allow create: if signedIn() && joinId == request.auth.uid && canAccessSession(sess())
+          && request.resource.data.keys().hasOnly(['name', 'joinedAt'])
+          && request.resource.data.name is string && request.resource.data.name.size() <= 60
+          && request.resource.data.joinedAt == request.time;
+        allow update: if false;
+        allow delete: if signedIn() && isAdmin();
+      }
 
       match /messages/{messageId} {
         allow read: if signedIn() && canAccessSession(sess());
