@@ -88,6 +88,7 @@ service cloud.firestore {
           && request.resource.data.reason.size() > 0
           && request.resource.data.reason.size() <= 300
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reason', 'cancelledBy']);
+        allow create: if request.auth != null && isAdmin();   // admin confirms a class straight from the parent's free hours
         allow update, delete: if request.auth != null && isAdmin();
       }
 

@@ -96,6 +96,26 @@ exports.createMeetLink = onCall(OPTS, async (request) => {
   return { meetLink: r.meetLink };
 });
 
+/* ---------------- sendTestPush (any logged-in user): sends a test notification to the caller's own devices ---------------- */
+exports.sendTestPush = onCall({ region: 'asia-south2', cors: true, maxInstances: 3 }, async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Please log in.');
+  const uid = request.auth.uid;
+  const isAdm = (await db.collection('admins').doc(uid).get()).exists;
+  const snap = await db.collection(isAdm ? 'admins' : 'students').doc(uid).collection('devices').get();
+  const targets = []; snap.forEach(d => { const t = d.data().token; if (t) targets.push({ token: t, ref: d.ref }); });
+  if (!targets.length) return { devices: 0, sent: 0, failed: 0 };
+  const data = { title: '🔔 CoRadix test', body: 'Notifications are working on this device ✅', tag: 'coradix-test', link: isAdm ? 'admin.html' : 'dashboard.html' };
+  const res = await getMessaging().sendEach(targets.map(t => ({ token: t.token, data, webpush: { headers: { Urgency: 'high' } } })));
+  let sent = 0, failed = 0;
+  await Promise.all(res.responses.map((r, i) => {
+    if (r.success) { sent++; return null; }
+    failed++;
+    const code = r.error && r.error.code;
+    return (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') ? targets[i].ref.delete().catch(() => {}) : null;
+  }));
+  return { devices: targets.length, sent, failed };
+});
+
 /* ---------------- createClassSession (admin): group class for a batch ---------------- */
 exports.createClassSession = onCall(OPTS, async (request) => {
   await requireAdmin(request);
@@ -255,7 +275,12 @@ const dayText = d => { try { return new Date(d + 'T00:00:00Z').toLocaleDateStrin
 const slotText = s => [dayText(s.date), s.start && s.end ? s.start + '–' + s.end : s.start].filter(Boolean).join(' ');
 
 exports.notifyClassRequest = onDocumentCreated(Object.assign({ document: 'students/{uid}/sessions/{sid}' }, CHAT_OPTS), async (event) => {
-  const s = event.data && event.data.data(); if (!s || s.status !== 'requested') return;
+  const s = event.data && event.data.data(); if (!s) return;
+  if (s.status === 'confirmed') {   // admin confirmed a class straight from the parent's free hours
+    await pushTo({ studentIds: [event.params.uid], title: '✅ Class confirmed', body: (s.subject || 'Your class') + ' · ' + slotText(s), tag: 'conf-' + event.params.sid, link: 'dashboard.html' });
+    return;
+  }
+  if (s.status !== 'requested') return;
   await pushTo({ notifyAdmins: true, title: '📅 New class request', body: (s.studentName || 'A student') + ' requested ' + slotText(s),
                  tag: 'req-' + event.params.sid, link: 'admin.html' });
 });

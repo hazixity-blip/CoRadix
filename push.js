@@ -108,7 +108,9 @@
       if (messaging) await messaging.deleteToken();
     } catch (e) { /* never block logout */ }
   }
-  window.coradixPush = { unregister };
+  // enable(): used by the 🔔 bell. token(): this phone's current token (null until registered).
+  async function enable() { ensureBanner(); bannerBtn.disabled = false; return enableFromButton(); }
+  window.coradixPush = { unregister, enable, token: () => currentToken, isIOS, standalone };
 
   auth.onAuthStateChanged(user => { if (user) init(user.uid); });
 })();
