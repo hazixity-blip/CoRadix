@@ -244,6 +244,46 @@
         <div id="studentStatus_msg" class="status-msg" style="margin-top:0.6rem;"></div>
       </div>
 
+      <div class="panel" id="bulkPanel">
+        <h3>📥 Bulk add materials, assessments &amp; answer keys</h3>
+        <p style="font-size:0.78rem;color:var(--muted);margin-bottom:0.7rem;">Upload a JSON file, or type/paste rows yourself. Everything lands in one table you can fix before importing. Nothing is saved until you press Import.</p>
+        <div class="row2">
+          <div><label>Who gets these?</label>
+            <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="mini" id="bkWho">Choose students…</button>
+              <span id="bkWhoInfo" style="font-size:0.78rem;color:var(--muted);">No students chosen yet</span>
+            </div></div>
+          <div><label>JSON file</label><input type="file" id="bkFile" accept=".json,application/json" style="padding:0.35rem;"></div>
+        </div>
+        <details style="margin:0.6rem 0;"><summary style="cursor:pointer;font-size:0.8rem;font-weight:600;">JSON format (tap to see)</summary>
+<pre style="font-size:0.72rem;background:var(--bg-soft);padding:0.6rem;border-radius:8px;overflow:auto;white-space:pre;">[
+  { "type": "material",   "subject": "Chemistry", "title": "Chapter 4 Notes",
+    "link": "https://drive.google.com/..." },
+  { "type": "assessment", "subject": "Chemistry", "title": "Unit Test 1",
+    "link": "https://drive.google.com/...", "dueDate": "2026-12-20",
+    "answerKey": "https://drive.google.com/..." },
+  { "type": "assessment", "subject": "Maths", "title": "Quick quiz",
+    "content": "**1.** What is 2+2?", "dueDate": "2026-12-22" },
+  { "type": "answerkey",  "subject": "Chemistry", "title": "Unit Test 1",
+    "link": "https://drive.google.com/..." }
+]
+type = material | assessment | answerkey (a plain list, or {"items":[...]}, both work).
+Also understood: url / driveLink for link, due for dueDate, text for content.</pre></details>
+        <label>Quick paste (optional) — one per line: <code>Title | link</code> or just a link</label>
+        <textarea id="bkPaste" rows="3" placeholder="Chapter 4 Notes | https://drive.google.com/...&#10;https://drive.google.com/..."></textarea>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;margin-top:0.4rem;">
+          <select id="bkPType" style="width:auto;"><option value="material">as Materials</option><option value="assessment">as Assessments</option><option value="answerkey">as Answer keys</option></select>
+          <input id="bkPSubject" list="subjectList" placeholder="Subject for these" style="width:11rem;">
+          <button type="button" class="mini" id="bkPasteBtn">Add these rows</button>
+          <button type="button" class="mini" id="bkAddRow">+ Blank row</button>
+          <button type="button" class="mini danger" id="bkClear">Clear table</button>
+        </div>
+        <div id="bkRows" style="margin-top:0.8rem;"></div>
+        <label style="display:flex;align-items:center;gap:0.4rem;font-weight:400;margin-top:0.6rem;"><input type="checkbox" id="bkSkip" checked style="width:auto;margin:0;"> Skip items a student already has (same type, title and link)</label>
+        <button class="action" id="bkGo">Import</button>
+        <div id="bkStatus_msg" class="status-msg"></div>
+      </div>
+
       <div id="studentPanels" style="display:none;">
         <div class="kpanel" id="keyInfo">
           <h3>📌 Key info <span style="font-weight:400;color:var(--muted);font-size:0.75rem;">(read-only view. To add or change exam dates, portions, marks and free hours, open Chats → ☰ → Student info)</span></h3>
@@ -1516,6 +1556,136 @@ const isoA = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '
 const monA = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
 let slotPick = new Map();   // uid -> name, for the slot being created
 let allStudentsCache = null;
+/* ===== Bulk add: materials, assessments, answer keys (JSON upload or manual table) ===== */
+let bkRows = [], bkWho = new Map();
+const BK_TYPES = { material: 'Material', assessment: 'Assessment', answerkey: 'Answer key' };
+function bkType(t) {
+  t = String(t || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (/^(answer|key|ans)/.test(t)) return 'answerkey';
+  if (/^(assess|test|exam|quiz|assign|homework|worksheet)/.test(t)) return 'assessment';
+  return 'material';
+}
+function bkNorm(o) {
+  o = o || {};
+  const pick = (...k) => { for (const x of k) if (o[x] != null && String(o[x]).trim() !== '') return String(o[x]).trim(); return ''; };
+  const row = { type: bkType(o.type || o.kind || o.category), subject: pick('subject', 'sub'), title: pick('title', 'name'),
+    link: pick('link', 'url', 'driveLink', 'drive', 'driveUrl'), dueDate: pick('dueDate', 'due', 'date'),
+    answerKey: pick('answerKey', 'answer_key', 'answerkey', 'key'), content: pick('content', 'text', 'questions') };
+  if (!o.type && !o.kind && !o.category && row.content && !row.link) row.type = 'assessment';
+  return row;
+}
+function bkAddRows(list) { list.forEach(r => bkRows.push(bkNorm(r))); bkRender(); }
+function bkRender() {
+  const box = document.getElementById('bkRows'); box.textContent = '';
+  if (!bkRows.length) { box.textContent = 'No rows yet. Upload a JSON file, use quick paste, or add a blank row.'; box.style.cssText = 'font-size:0.8rem;color:var(--muted);'; return; }
+  box.style.cssText = '';
+  const cnt = { material: 0, assessment: 0, answerkey: 0 }; bkRows.forEach(r => cnt[r.type]++);
+  const sum = document.createElement('div'); sum.style.cssText = 'font-size:0.8rem;font-weight:600;margin-bottom:0.4rem;';
+  sum.textContent = bkRows.length + ' rows: ' + cnt.material + ' materials, ' + cnt.assessment + ' assessments, ' + cnt.answerkey + ' answer keys';
+  box.appendChild(sum);
+  bkRows.forEach((r, i) => {
+    const card = document.createElement('div'); card.style.cssText = 'border:1px solid var(--border);border-radius:8px;padding:0.5rem;margin-bottom:0.4rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0.4rem;align-items:end;';
+    const bad = bkCheck(r); if (bad) card.style.borderColor = '#dc2626';
+    const f = (label, el) => { const w = document.createElement('div'); const l = document.createElement('label'); l.style.cssText = 'font-size:0.7rem;margin:0 0 0.15rem;'; l.textContent = label; w.append(l, el); card.appendChild(w); return el; };
+    const inp = (key, ph, type) => { const e = document.createElement('input'); if (type) e.type = type; e.value = r[key] || ''; e.placeholder = ph || ''; e.style.cssText = 'width:100%;margin:0;'; e.oninput = () => { r[key] = e.value.trim(); }; return e; };
+    const sel = document.createElement('select'); sel.style.cssText = 'width:100%;margin:0;';
+    Object.entries(BK_TYPES).forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
+    sel.value = r.type; sel.onchange = () => { r.type = sel.value; bkRender(); };
+    f('Type', sel); f('Subject', inp('subject', 'e.g. Chemistry')).setAttribute('list', 'subjectList'); f('Title', inp('title', 'Title')); f('Drive / link', inp('link', 'https://…'));
+    if (r.type === 'assessment') { f('Due date', inp('dueDate', '', 'date')); f('Answer key link', inp('answerKey', 'optional https://…')); }
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini danger'; x.textContent = '✕ Remove'; x.onclick = () => { bkRows.splice(i, 1); bkRender(); };
+    const w = document.createElement('div'); w.appendChild(x); card.appendChild(w);
+    if (r.type === 'assessment') {
+      const ta = document.createElement('textarea'); ta.rows = 2; ta.value = r.content || ''; ta.placeholder = 'Or paste the question text instead of a link (optional)'; ta.style.cssText = 'width:100%;margin:0;grid-column:1/-1;'; ta.oninput = () => { r.content = ta.value.replace(/\s+$/, ''); };
+      card.appendChild(ta);
+    }
+    if (bad) { const m = document.createElement('div'); m.style.cssText = 'grid-column:1/-1;font-size:0.75rem;color:#dc2626;'; m.textContent = '⚠ ' + bad; card.appendChild(m); }
+    box.appendChild(card);
+  });
+}
+function bkCheck(r) {
+  if (!r.title) return 'Title is missing.';
+  if (r.link && badLink(r.link)) return 'That link type is not allowed.';
+  if (r.answerKey && badLink(r.answerKey)) return 'That answer key link is not allowed.';
+  if (r.type === 'assessment') { if (!r.link && !r.content) return 'Add a link or paste the question text.'; }
+  else if (!r.link) return 'Link is missing.';
+  return '';
+}
+function bkDoc(r) {
+  if (r.type === 'assessment') {
+    const d = r.content && !r.link
+      ? { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', type: 'text', content: repairCollapsedMarkdown(r.content), link: '' }
+      : { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', type: 'link', link: r.link, content: '' };
+    if (r.answerKey) d.answerKey = r.answerKey;
+    return { col: 'assessments', data: d };
+  }
+  const title = r.type === 'answerkey' && !/answer key/i.test(r.title) ? '🔑 Answer key: ' + r.title : r.title;
+  return { col: 'materials', data: { subject: r.subject || 'General', title, link: r.link } };
+}
+function bkWhoInfo() {
+  document.getElementById('bkWhoInfo').textContent = bkWho.size ? bkWho.size + ' student' + (bkWho.size === 1 ? '' : 's') + ': ' + [...bkWho.values()].slice(0, 4).join(', ') + (bkWho.size > 4 ? '…' : '') : 'No students chosen yet';
+}
+async function bkImport() {
+  const msg = 'bkStatus_msg', go = document.getElementById('bkGo');
+  const say = (t, ok) => { const el = document.getElementById(msg); el.textContent = t; el.className = 'status-msg ' + (ok ? 'status-ok' : 'status-err'); el.style.display = 'block'; };
+  if (!bkRows.length) return say('Add some rows first.', false);
+  if (!bkWho.size) return say('Choose at least one student.', false);
+  const badIdx = bkRows.findIndex(r => bkCheck(r));
+  if (badIdx >= 0) return say('Row ' + (badIdx + 1) + ': ' + bkCheck(bkRows[badIdx]), false);
+  const skip = document.getElementById('bkSkip').checked;
+  if (!confirm('Add ' + bkRows.length + ' items to ' + bkWho.size + ' student(s)?')) return;
+  go.disabled = true; go.textContent = 'Importing…';
+  try {
+    const docs = bkRows.map(bkDoc); let added = 0, skipped = 0, wb = db.batch(), n = 0;
+    for (const [uid] of bkWho) {
+      const have = { materials: new Set(), assessments: new Set() };
+      if (skip) for (const col of ['materials', 'assessments']) {
+        (await db.collection('students').doc(uid).collection(col).get()).forEach(d => { const v = d.data(); have[col].add((v.title || '') + '|' + (v.link || '')); });
+      }
+      for (const d of docs) {
+        const k = d.data.title + '|' + (d.data.link || '');
+        if (skip && have[d.col].has(k)) { skipped++; continue; }
+        have[d.col].add(k);
+        wb.set(db.collection('students').doc(uid).collection(d.col).doc(), d.data); added++;
+        if (++n === 400) { await wb.commit(); wb = db.batch(); n = 0; }
+      }
+    }
+    if (n) await wb.commit();
+    say('Done: ' + added + ' added' + (skipped ? ', ' + skipped + ' skipped (already there)' : '') + '.', true);
+    bkRows = []; bkRender();
+    if (selectedUid && bkWho.has(selectedUid)) { loadList('materials'); loadList('assessments'); }
+  } catch (e) { say('Error: ' + friendlyError(e), false); }
+  go.disabled = false; go.textContent = 'Import';
+}
+document.getElementById('bkWho').onclick = async () => {
+  try {
+    const init = new Map(bkWho); if (!init.size && selectedUid) { const o = document.getElementById('studentSelect').selectedOptions[0]; init.set(selectedUid, (o ? o.textContent.split(' — ')[0] : 'Student')); }
+    const r = await studentPicker('Who gets these items?', init); if (r) { bkWho = r; bkWhoInfo(); }
+  } catch (e) { alert('Could not load students: ' + friendlyError(e)); }
+};
+document.getElementById('bkFile').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = ''; if (!file) return;
+  try {
+    const j = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+    const list = Array.isArray(j) ? j : Array.isArray(j.items) ? j.items : null;
+    if (!list) throw new Error('Expected a list, or {"items": [...]}.');
+    bkAddRows(list.filter(x => x && typeof x === 'object'));
+  } catch (e) { const el = document.getElementById('bkStatus_msg'); el.textContent = 'Could not read that file: ' + e.message; el.className = 'status-msg status-err'; el.style.display = 'block'; }
+};
+document.getElementById('bkPasteBtn').onclick = () => {
+  const t = document.getElementById('bkPaste'), type = document.getElementById('bkPType').value, subject = document.getElementById('bkPSubject').value.trim();
+  const rows = t.value.split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.match(/https?:\/\/\S+/); const link = m ? m[0] : '';
+    const title = l.replace(link, '').replace(/[|\-–—,\s]+$/, '').replace(/^[|\-–—,\s]+/, '').trim();
+    return { type, subject, title: title || (link ? decodeURIComponent(link.split('/').filter(Boolean).pop() || '').slice(0, 60) : l), link, content: link ? '' : l };
+  });
+  if (rows.length) { bkAddRows(rows); t.value = ''; }
+};
+document.getElementById('bkAddRow').onclick = () => bkAddRows([{ type: document.getElementById('bkPType').value, subject: document.getElementById('bkPSubject').value.trim() }]);
+document.getElementById('bkClear').onclick = () => { if (!bkRows.length || confirm('Clear all rows in the table?')) { bkRows = []; bkRender(); } };
+document.getElementById('bkGo').onclick = bkImport;
+bkRender();
+
 async function loadAllStudents() {
   if (allStudentsCache) return allStudentsCache;
   const snap = await db.collection('students').get();

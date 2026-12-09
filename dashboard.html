@@ -490,7 +490,16 @@
       }
       return wrap;
     }
-    function buildAssessmentRow(d) { return buildContentRow(d, `(due ${d.dueDate || ''})`, 'questions'); }
+    function buildAssessmentRow(d) {
+      const wrap = buildContentRow(d, `(due ${d.dueDate || ''})`, 'questions');
+      if (d.answerKey && !/^\s*(javascript|data|vbscript):/i.test(d.answerKey)) {
+        const a = document.createElement('a');
+        a.className = 'mat-link'; a.href = d.answerKey; a.target = '_blank'; a.rel = 'noopener'; a.textContent = '🔑 Answer key →';
+        a.style.display = 'inline-block'; a.style.marginTop = '0.3rem';
+        wrap.appendChild(a);
+      }
+      return wrap;
+    }
 
     // student suggestions for activities
     async function loadMySuggestions(uid) {
