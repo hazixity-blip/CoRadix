@@ -490,6 +490,38 @@
       }
       return wrap;
     }
+    // one material row (title + View link)
+    function buildMaterialRow(m) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const left = document.createElement('span');
+      left.className = 'rl';
+      left.textContent = m.title || '';
+      row.appendChild(left);
+      if (m.link && !/^\s*(javascript|data|vbscript):/i.test(m.link)) {
+        const a = document.createElement('a');
+        a.className = 'mat-link'; a.href = m.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View →';
+        row.appendChild(a);
+      }
+      return row;
+    }
+    // inside a subject: sub-folders by category (Quizzes, Videos, Flashcards...). No categories = plain list.
+    function nestByCategory(det, items, rowFn) {
+      const cats = new Map();
+      items.forEach(i => { const c = (i.category || '').trim(); if (!cats.has(c)) cats.set(c, []); cats.get(c).push(i); });
+      if (cats.size === 1 && cats.has('')) { items.forEach(i => det.appendChild(rowFn(i))); return; }
+      [...cats.keys()].sort((x, y) => (x === '' ? 1 : y === '' ? -1 : x.localeCompare(y))).forEach(c => {
+        const list = cats.get(c);
+        const sub = document.createElement('details');
+        sub.className = 'mat-group';
+        sub.style.marginLeft = '0.6rem';
+        const sm = document.createElement('summary');
+        sm.textContent = `📁 ${c || 'Other'} (${list.length})`;
+        sub.appendChild(sm);
+        list.forEach(i => sub.appendChild(rowFn(i)));
+        det.appendChild(sub);
+      });
+    }
     function buildAssessmentRow(d) {
       const wrap = buildContentRow(d, `(due ${d.dueDate || ''})`, 'questions');
       if (d.answerKey && !/^\s*(javascript|data|vbscript):/i.test(d.answerKey)) {
@@ -1215,24 +1247,7 @@ function weekGrid(box, ws, evs, todayKey, iso) {
         const sum = document.createElement('summary');
         sum.textContent = `${subj} (${items.length})`;
         det.appendChild(sum);
-        items.forEach(m => {
-          const row = document.createElement('div');
-          row.className = 'row';
-          const left = document.createElement('span');
-          left.className = 'rl';
-          left.textContent = m.title || '';
-          row.appendChild(left);
-          if (m.link && !/^\s*(javascript|data|vbscript):/i.test(m.link)) {
-            const a = document.createElement('a');
-            a.className = 'mat-link';
-            a.href = m.link;
-            a.target = '_blank';
-            a.rel = 'noopener';
-            a.textContent = 'View →';
-            row.appendChild(a);
-          }
-          det.appendChild(row);
-        });
+        nestByCategory(det, items, buildMaterialRow);
         matList.appendChild(det);
       });
 
@@ -1257,7 +1272,7 @@ function weekGrid(box, ws, evs, todayKey, iso) {
         const sum = document.createElement('summary');
         sum.textContent = `${subj} (${items.length})`;
         det.appendChild(sum);
-        items.forEach(a => det.appendChild(buildAssessmentRow(a)));
+        nestByCategory(det, items, buildAssessmentRow);
         asList.appendChild(det);
       });
 

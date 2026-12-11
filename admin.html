@@ -251,13 +251,15 @@
           <div><label>Who gets these?</label>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
               <button type="button" class="mini" id="bkWho">Choose students…</button>
+              <button type="button" class="mini" id="bkExport">⬇ Download existing as JSON</button>
+              <button type="button" class="mini" id="bkLoadExisting">Load existing into table</button>
               <span id="bkWhoInfo" style="font-size:0.78rem;color:var(--muted);">No students chosen yet</span>
             </div></div>
           <div><label>JSON file</label><input type="file" id="bkFile" accept=".json,application/json" style="padding:0.35rem;"></div>
         </div>
         <details style="margin:0.6rem 0;"><summary style="cursor:pointer;font-size:0.8rem;font-weight:600;">JSON format (tap to see)</summary>
 <pre style="font-size:0.72rem;background:var(--bg-soft);padding:0.6rem;border-radius:8px;overflow:auto;white-space:pre;">[
-  { "type": "material",   "subject": "Chemistry", "title": "Chapter 4 Notes",
+  { "type": "material",   "subject": "Chemistry", "category": "Notes", "title": "Chapter 4 Notes",
     "link": "https://drive.google.com/..." },
   { "type": "assessment", "subject": "Chemistry", "title": "Unit Test 1",
     "link": "https://drive.google.com/...", "dueDate": "2026-12-20",
@@ -267,6 +269,7 @@
   { "type": "answerkey",  "subject": "Chemistry", "title": "Unit Test 1",
     "link": "https://drive.google.com/..." }
 ]
+category = the sub-folder inside the subject (Quizzes, Videos, Flashcards...), optional.
 type = material | assessment | answerkey (a plain list, or {"items":[...]}, both work).
 Also understood: url / driveLink for link, due for dueDate, text for content.</pre></details>
         <label>Quick paste (optional) — one per line: <code>Title | link</code> or just a link</label>
@@ -279,7 +282,12 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
           <button type="button" class="mini danger" id="bkClear">Clear table</button>
         </div>
         <div id="bkRows" style="margin-top:0.8rem;"></div>
-        <label style="display:flex;align-items:center;gap:0.4rem;font-weight:400;margin-top:0.6rem;"><input type="checkbox" id="bkSkip" checked style="width:auto;margin:0;"> Skip items a student already has (same type, title and link)</label>
+        <label style="margin-top:0.6rem;">When importing</label>
+        <select id="bkMode">
+          <option value="add">Add new items (skip ones a student already has)</option>
+          <option value="replace">Replace: delete the student's existing materials / assessments, then import this table</option>
+        </select>
+        <p style="font-size:0.74rem;color:var(--muted);margin-top:0.3rem;">Replace only touches what is in the table: materials if it has materials or answer keys, assessments if it has assessments. A backup file downloads automatically first.</p>
         <button class="action" id="bkGo">Import</button>
         <div id="bkStatus_msg" class="status-msg"></div>
       </div>
@@ -470,9 +478,12 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
             <div><label>Subject</label><input id="matSubject" list="subjectList" placeholder="e.g. Chemistry"></div>
             <div><label>Title</label><input id="matTitle" placeholder="e.g. Chapter 4 Notes"></div>
           </div>
+          <label>Category / sub-folder (optional)</label>
+          <input id="matCategory" list="folderList" placeholder="e.g. Quizzes, Videos, Flashcards, Notes">
           <label>Google Drive Link (view-only)</label>
           <input id="matLink" placeholder="https://drive.google.com/...">
           <datalist id="subjectList"></datalist>
+          <datalist id="folderList"></datalist>
           <button class="action" id="matBtn" onclick="saveEntry('materials')">Add Material</button>
           <div id="matStatus_msg" class="status-msg"></div>
         </div>
@@ -503,6 +514,8 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
             <div><label>Subject</label><input id="asSubject" list="subjectList" placeholder="e.g. Chemistry"></div>
             <div><label>Due Date</label><input type="date" id="asDue"></div>
           </div>
+          <label>Category / sub-folder (optional)</label>
+          <input id="asCategory" list="folderList" placeholder="e.g. Quizzes, Practice papers">
           <label>Assessment Type</label>
           <select id="asType" onchange="toggleAssessmentMode()">
             <option value="link">Link (Google Form, PDF, any URL)</option>
@@ -936,14 +949,14 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
       },
       materials: {
         noun: 'material', col: 'materials', btn: 'matBtn', msg: 'matStatus_msg', list: 'matList',
-        fields: { subject: 'matSubject', title: 'matTitle', link: 'matLink' }, keep: ['subject'],
+        fields: { subject: 'matSubject', category: 'matCategory', title: 'matTitle', link: 'matLink' }, keep: ['subject', 'category'],
         extra: r => [{ label: '💬 Share', run: () => shareToChat('📚 ' + r.title + (r.subject ? ' (' + r.subject + ')' : '') + '\n' + r.link) }],
         sort: (x, y) => subjectOf(x).localeCompare(subjectOf(y)) || byTitle(x, y),
-        groupOf: d => subjectOf(d),
+        groupOf: d => [subjectOf(d), (d.category || '').trim() || 'No category'],
         build: v => {
           if (!v.title || !v.link) return 'Title and link required.';
           if (badLink(v.link)) return 'That link type is not allowed.';
-          return { subject: v.subject || 'General', title: v.title, link: v.link };
+          return { subject: v.subject || 'General', category: v.category || '', title: v.title, link: v.link };
         },
         summary: d => ({ title: d.title, meta: d.link })
       },
@@ -1094,20 +1107,20 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
       },
       assessments: {
         noun: 'assessment', col: 'assessments', btn: 'asBtn', msg: 'asStatus_msg', list: 'asList',
-        fields: { title: 'asTitle', subject: 'asSubject', dueDate: 'asDue', type: 'asType', link: 'asLink', content: 'asText' },
-        keep: ['subject', 'dueDate', 'type'], modePrefix: 'as',
+        fields: { title: 'asTitle', subject: 'asSubject', category: 'asCategory', dueDate: 'asDue', type: 'asType', link: 'asLink', content: 'asText' },
+        keep: ['subject', 'category', 'dueDate', 'type'], modePrefix: 'as', preserve: ['answerKey'],
         extra: r => [{ label: '💬 Share', run: () => shareToChat('📝 Assessment: ' + r.title + (r.subject ? ' (' + r.subject + ')' : '') + (r.dueDate ? ' · due ' + r.dueDate : '') + '\n' + (r.type === 'text' || !r.link ? 'Open it under Assessments on your dashboard: ' + new URL('dashboard.html', location.href).href : r.link)) }],
         sort: (x, y) => subjectOf(x).localeCompare(subjectOf(y)) || String(y.dueDate || '').localeCompare(String(x.dueDate || '')),
-        groupOf: d => subjectOf(d),
+        groupOf: d => [subjectOf(d), (d.category || '').trim() || 'No category'],
         build: v => {
           if (!v.title) return 'Title required.';
           if (v.type === 'text') {
             if (!v.content) return 'Paste the question text.';
-            return { title: v.title, subject: v.subject || 'General', dueDate: v.dueDate, type: 'text', content: repairCollapsedMarkdown(v.content), link: '' };
+            return { title: v.title, subject: v.subject || 'General', category: v.category || '', dueDate: v.dueDate, type: 'text', content: repairCollapsedMarkdown(v.content), link: '' };
           }
           if (!v.link) return 'Link required.';
           if (badLink(v.link)) return 'That link type is not allowed.';
-          return { title: v.title, subject: v.subject || 'General', dueDate: v.dueDate, type: 'link', link: v.link, content: '' };
+          return { title: v.title, subject: v.subject || 'General', category: v.category || '', dueDate: v.dueDate, type: 'link', link: v.link, content: '' };
         },
         afterFill: d => {
           document.getElementById('asType').value = d.type || (d.content && !d.link ? 'text' : 'link');
@@ -1472,7 +1485,10 @@ Also understood: url / driveLink for link, due for dueDate, text for content.</p
         dl.textContent = '';
         [...set].sort((x, y) => x.localeCompare(y)).forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); });
       };
+      const folders = new Set(['Notes', 'Quizzes', 'Videos', 'Flashcards', 'Worksheets', 'Practice papers', 'Previous papers']);
+      ['materials', 'assessments'].forEach(k => Object.values(cache[k] || {}).forEach(d => { if ((d.category || '').trim()) folders.add(d.category.trim()); }));
       fill('subjectList', subjects);
+      fill('folderList', folders);
       fill('categoryList', cats);
     }
 
@@ -1568,10 +1584,10 @@ function bkType(t) {
 function bkNorm(o) {
   o = o || {};
   const pick = (...k) => { for (const x of k) if (o[x] != null && String(o[x]).trim() !== '') return String(o[x]).trim(); return ''; };
-  const row = { type: bkType(o.type || o.kind || o.category), subject: pick('subject', 'sub'), title: pick('title', 'name'),
-    link: pick('link', 'url', 'driveLink', 'drive', 'driveUrl'), dueDate: pick('dueDate', 'due', 'date'),
+  const row = { type: bkType(o.type || o.kind), subject: pick('subject', 'sub'), title: pick('title', 'name'),
+    category: pick('category', 'folder', 'subfolder', 'subFolder'), link: pick('link', 'url', 'driveLink', 'drive', 'driveUrl'), dueDate: pick('dueDate', 'due', 'date'),
     answerKey: pick('answerKey', 'answer_key', 'answerkey', 'key'), content: pick('content', 'text', 'questions') };
-  if (!o.type && !o.kind && !o.category && row.content && !row.link) row.type = 'assessment';
+  if (!o.type && !o.kind && row.content && !row.link) row.type = 'assessment';
   return row;
 }
 function bkAddRows(list) { list.forEach(r => bkRows.push(bkNorm(r))); bkRender(); }
@@ -1591,7 +1607,7 @@ function bkRender() {
     const sel = document.createElement('select'); sel.style.cssText = 'width:100%;margin:0;';
     Object.entries(BK_TYPES).forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); });
     sel.value = r.type; sel.onchange = () => { r.type = sel.value; bkRender(); };
-    f('Type', sel); f('Subject', inp('subject', 'e.g. Chemistry')).setAttribute('list', 'subjectList'); f('Title', inp('title', 'Title')); f('Drive / link', inp('link', 'https://…'));
+    f('Type', sel); f('Subject', inp('subject', 'e.g. Chemistry')).setAttribute('list', 'subjectList'); f('Folder / category', inp('category', 'Quizzes, Videos…')).setAttribute('list', 'folderList'); f('Title', inp('title', 'Title')); f('Drive / link', inp('link', 'https://…'));
     if (r.type === 'assessment') { f('Due date', inp('dueDate', '', 'date')); f('Answer key link', inp('answerKey', 'optional https://…')); }
     const x = document.createElement('button'); x.type = 'button'; x.className = 'mini danger'; x.textContent = '✕ Remove'; x.onclick = () => { bkRows.splice(i, 1); bkRender(); };
     const w = document.createElement('div'); w.appendChild(x); card.appendChild(w);
@@ -1614,16 +1630,46 @@ function bkCheck(r) {
 function bkDoc(r) {
   if (r.type === 'assessment') {
     const d = r.content && !r.link
-      ? { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', type: 'text', content: repairCollapsedMarkdown(r.content), link: '' }
-      : { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', type: 'link', link: r.link, content: '' };
+      ? { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', category: r.category || '', type: 'text', content: repairCollapsedMarkdown(r.content), link: '' }
+      : { title: r.title, subject: r.subject || 'General', dueDate: r.dueDate || '', category: r.category || '', type: 'link', link: r.link, content: '' };
     if (r.answerKey) d.answerKey = r.answerKey;
     return { col: 'assessments', data: d };
   }
   const title = r.type === 'answerkey' && !/answer key/i.test(r.title) ? '🔑 Answer key: ' + r.title : r.title;
-  return { col: 'materials', data: { subject: r.subject || 'General', title, link: r.link } };
+  return { col: 'materials', data: { subject: r.subject || 'General', category: r.category || '', title, link: r.link } };
 }
 function bkWhoInfo() {
   document.getElementById('bkWhoInfo').textContent = bkWho.size ? bkWho.size + ' student' + (bkWho.size === 1 ? '' : 's') + ': ' + [...bkWho.values()].slice(0, 4).join(', ') + (bkWho.size > 4 ? '…' : '') : 'No students chosen yet';
+}
+// current materials + assessments of the given students, as import-ready rows (duplicates across students merged)
+async function bkExistingRows(uids) {
+  const out = [], seen = new Set();
+  for (const uid of uids) for (const col of ['materials', 'assessments']) {
+    (await db.collection('students').doc(uid).collection(col).get()).forEach(doc => {
+      const v = doc.data() || {}; let r;
+      if (col === 'materials') {
+        const isKey = /^🔑 Answer key: /.test(v.title || '');
+        r = { type: isKey ? 'answerkey' : 'material', subject: v.subject || 'General', category: v.category || '', title: isKey ? v.title.replace(/^🔑 Answer key: /, '') : (v.title || ''), link: v.link || '' };
+      } else {
+        r = { type: 'assessment', subject: v.subject || 'General', category: v.category || '', title: v.title || '', link: v.link || '', dueDate: v.dueDate || '' };
+        if (v.answerKey) r.answerKey = v.answerKey;
+        if (v.type === 'text' || (!v.link && v.content)) r.content = v.content || '';
+      }
+      const k = [r.type, r.subject, r.category, r.title, r.link].join('|');
+      if (!seen.has(k)) { seen.add(k); out.push(r); }
+    });
+  }
+  const rank = { material: 0, answerkey: 1, assessment: 2 };
+  return out.sort((x, y) => x.subject.localeCompare(y.subject) || x.category.localeCompare(y.category) || (rank[x.type] - rank[y.type]) || x.title.localeCompare(y.title));
+}
+function bkDownload(rows, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rows, null, 2)], { type: 'application/json' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+function bkTargets() {
+  if (bkWho.size) return [...bkWho.keys()];
+  return selectedUid ? [selectedUid] : [];
 }
 async function bkImport() {
   const msg = 'bkStatus_msg', go = document.getElementById('bkGo');
@@ -1632,26 +1678,45 @@ async function bkImport() {
   if (!bkWho.size) return say('Choose at least one student.', false);
   const badIdx = bkRows.findIndex(r => bkCheck(r));
   if (badIdx >= 0) return say('Row ' + (badIdx + 1) + ': ' + bkCheck(bkRows[badIdx]), false);
-  const skip = document.getElementById('bkSkip').checked;
-  if (!confirm('Add ' + bkRows.length + ' items to ' + bkWho.size + ' student(s)?')) return;
+  const replace = document.getElementById('bkMode').value === 'replace';
+  const docs = bkRows.map(bkDoc);
+  const cols = [...new Set(docs.map(d => d.col))];
+  const names = [...bkWho.values()].slice(0, 3).join(', ') + (bkWho.size > 3 ? '…' : '');
+  const q = replace
+    ? 'REPLACE all existing ' + cols.join(' and ') + ' of ' + bkWho.size + ' student(s) (' + names + ') with these ' + docs.length + ' items?\n\nA backup file will download first.'
+    : 'Add ' + docs.length + ' items to ' + bkWho.size + ' student(s)?';
+  if (!confirm(q)) return;
   go.disabled = true; go.textContent = 'Importing…';
   try {
-    const docs = bkRows.map(bkDoc); let added = 0, skipped = 0, wb = db.batch(), n = 0;
+    if (replace) {
+      const backup = await bkExistingRows([...bkWho.keys()]);
+      if (backup.length) bkDownload(backup, 'coradix-backup-' + new Date().toISOString().slice(0, 10) + '.json');
+    }
+    let added = 0, skipped = 0, removed = 0, wb = db.batch(), n = 0;
+    const flush = async () => { if (n) { await wb.commit(); wb = db.batch(); n = 0; } };
+    const put = async (ref, data) => { wb.set(ref, data); if (++n === 400) await flush(); };
     for (const [uid] of bkWho) {
+      const stu = db.collection('students').doc(uid);
       const have = { materials: new Set(), assessments: new Set() };
-      if (skip) for (const col of ['materials', 'assessments']) {
-        (await db.collection('students').doc(uid).collection(col).get()).forEach(d => { const v = d.data(); have[col].add((v.title || '') + '|' + (v.link || '')); });
+      for (const col of ['materials', 'assessments']) {
+        if (replace && !cols.includes(col)) continue;
+        if (!replace && col !== 'materials' && col !== 'assessments') continue;
+        const snap = await stu.collection(col).get();
+        for (const d of snap.docs) {
+          if (replace) { wb.delete(d.ref); removed++; if (++n === 400) await flush(); }
+          else { const v = d.data(); have[col].add((v.title || '') + '|' + (v.link || '')); }
+        }
+        await flush();
       }
       for (const d of docs) {
         const k = d.data.title + '|' + (d.data.link || '');
-        if (skip && have[d.col].has(k)) { skipped++; continue; }
+        if (!replace && have[d.col].has(k)) { skipped++; continue; }
         have[d.col].add(k);
-        wb.set(db.collection('students').doc(uid).collection(d.col).doc(), d.data); added++;
-        if (++n === 400) { await wb.commit(); wb = db.batch(); n = 0; }
+        await put(stu.collection(d.col).doc(), d.data); added++;
       }
+      await flush();
     }
-    if (n) await wb.commit();
-    say('Done: ' + added + ' added' + (skipped ? ', ' + skipped + ' skipped (already there)' : '') + '.', true);
+    say('Done: ' + added + ' added' + (replace ? ', ' + removed + ' old removed' : '') + (skipped ? ', ' + skipped + ' skipped (already there)' : '') + '.', true);
     bkRows = []; bkRender();
     if (selectedUid && bkWho.has(selectedUid)) { loadList('materials'); loadList('assessments'); }
   } catch (e) { say('Error: ' + friendlyError(e), false); }
@@ -1684,6 +1749,20 @@ document.getElementById('bkPasteBtn').onclick = () => {
 document.getElementById('bkAddRow').onclick = () => bkAddRows([{ type: document.getElementById('bkPType').value, subject: document.getElementById('bkPSubject').value.trim() }]);
 document.getElementById('bkClear').onclick = () => { if (!bkRows.length || confirm('Clear all rows in the table?')) { bkRows = []; bkRender(); } };
 document.getElementById('bkGo').onclick = bkImport;
+document.getElementById('bkExport').onclick = async () => {
+  const el = document.getElementById('bkStatus_msg'), t = bkTargets();
+  const say = (x, ok) => { el.textContent = x; el.className = 'status-msg ' + (ok ? 'status-ok' : 'status-err'); el.style.display = 'block'; };
+  if (!t.length) return say('Choose a student first (or select one below).', false);
+  try { const rows = await bkExistingRows(t); if (!rows.length) return say('Nothing to export yet.', false); bkDownload(rows, 'coradix-export-' + new Date().toISOString().slice(0, 10) + '.json'); say('Downloaded ' + rows.length + ' entries.', true); }
+  catch (e) { say('Error: ' + friendlyError(e), false); }
+};
+document.getElementById('bkLoadExisting').onclick = async () => {
+  const el = document.getElementById('bkStatus_msg'), t = bkTargets();
+  const say = (x, ok) => { el.textContent = x; el.className = 'status-msg ' + (ok ? 'status-ok' : 'status-err'); el.style.display = 'block'; };
+  if (!t.length) return say('Choose a student first (or select one below).', false);
+  try { const rows = await bkExistingRows(t); bkRows = []; bkAddRows(rows); say('Loaded ' + rows.length + ' existing entries. Edit them, then set "When importing" to Replace.', true); }
+  catch (e) { say('Error: ' + friendlyError(e), false); }
+};
 bkRender();
 
 async function loadAllStudents() {
