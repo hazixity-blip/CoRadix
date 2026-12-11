@@ -92,6 +92,23 @@
   details.group[open] > summary { border-bottom:1px solid var(--border); border-radius:8px 8px 0 0; }
   details.group > .entry { padding:0.55rem 0.8rem; }
   details.group details.group { margin:0.5rem 0.8rem; }
+
+  /* ---- side drawer (bulk add, student report, chats) ---- */
+  :root { --dw: 460px; }
+  #sideDrawer { position:fixed; top:0; right:0; bottom:0; width:min(var(--dw),100vw); background:var(--bg-soft,#f7f8fa); border-left:1px solid var(--border); box-shadow:-6px 0 24px rgba(0,0,0,.14); z-index:1000; display:flex; flex-direction:column; transform:translateX(105%); transition:transform .22s ease; }
+  #sideDrawer.open { transform:none; }
+  #sideDrawer.wide { --dw: 820px; }
+  #sdHead { display:flex; align-items:center; gap:.4rem; padding:.6rem .8rem; background:var(--card,#fff); border-bottom:1px solid var(--border); }
+  #sdTitle { font-weight:700; font-size:.95rem; flex:1; }
+  #sdHead button { border:1px solid var(--border); background:var(--card,#fff); border-radius:6px; padding:.3rem .6rem; font-size:.8rem; cursor:pointer; color:inherit; }
+  #sdBody { flex:1; min-height:0; position:relative; }
+  .sdPane { position:absolute; inset:0; overflow:auto; padding:.9rem; display:none; }
+  .sdPane.on { display:block; }
+  .sdPane.chatPane { padding:0; overflow:hidden; }
+  .sdPane.chatPane iframe { width:100%; height:100%; border:0; background:#fff; }
+  .sdPane .panel, .sdPane .kpanel { margin:0 0 1rem; }
+  .hbtn { border:1px solid var(--border); border-radius:6px; padding:.45rem .9rem; font-size:.8rem; font-weight:600; color:var(--blue); background:var(--card,#fff); cursor:pointer; text-decoration:none; }
+  @media (min-width:1150px) { body.drawer-open main { margin-left:1.5rem; margin-right:calc(min(var(--dw),100vw) + 1.5rem); } body.drawer-open { --dw: 460px; } body.drawer-open.drawer-wide { --dw: 820px; } }
 </style>
 <link rel="stylesheet" href="theme.css" />
 <script src="theme.js"></script>
@@ -2600,6 +2617,71 @@ async function createLiveClass() {
   btn.disabled = false; btn.textContent = 'Create Live Class';
 }
 auth.onAuthStateChanged(u => { if (u) setTimeout(lcInit, 1800); });
+</script>
+<script>
+/* ===== Side drawer: Bulk add, Student report and Chats open beside the page; chat can still go full screen ===== */
+(function () {
+  const mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x) e.textContent = x; return e; };
+  const drawer = mk('div'); drawer.id = 'sideDrawer';
+  const head = mk('div'); head.id = 'sdHead';
+  const title = mk('div'); title.id = 'sdTitle';
+  const bFull = mk('button', '', '⛶ Full screen'), bWide = mk('button', '', '⇔ Wider'), bClose = mk('button', '', '✕');
+  bFull.title = 'Open the chat on the whole screen'; bWide.title = 'Make this panel wider / narrower'; bClose.title = 'Close';
+  head.append(title, bFull, bWide, bClose);
+  const body = mk('div'); body.id = 'sdBody';
+  drawer.append(head, body); document.body.appendChild(drawer);
+
+  const panes = {};
+  const pane = (name, cls) => { const p = mk('div', 'sdPane ' + (cls || '')); body.appendChild(p); panes[name] = p; return p; };
+  const NAMES = { bulk: '📥 Bulk add', report: '📋 Student report', chat: '💬 Chats' };
+
+  // bulk add
+  const bp = pane('bulk'), bulk = document.getElementById('bulkPanel'); if (bulk) bp.appendChild(bulk);
+  // student report = key info + progress overview
+  const rp = pane('report');
+  const note = mk('div', 'empty-note', 'Pick a student under “Select Student to Update” to see their report here.');
+  rp.appendChild(note);
+  const prog = document.getElementById('adProg'); if (prog) { prog.style.borderBottom = '0'; const w = mk('div', 'panel'); w.appendChild(prog); rp.appendChild(w); }
+  const key = document.getElementById('keyInfo'); if (key) rp.appendChild(key);
+  const showNote = () => { const none = !(typeof selectedUid !== 'undefined' && selectedUid); note.style.display = none ? 'block' : 'none'; if (key) key.style.display = none ? 'none' : ''; if (prog && prog.parentNode) prog.parentNode.style.display = none ? 'none' : ''; };
+  const ss = document.getElementById('studentSelect'); if (ss) ss.addEventListener('change', () => setTimeout(showNote, 60));
+  // chat (loaded the first time it is opened, then kept alive)
+  const cp = pane('chat', 'chatPane'); let frame = null;
+  const chatURL = h => 'chat.html' + (h || '');
+
+  let current = '';
+  function open(name, hash) {
+    current = name;
+    Object.keys(panes).forEach(k => panes[k].classList.toggle('on', k === name));
+    title.textContent = NAMES[name];
+    bFull.style.display = name === 'chat' ? '' : 'none';
+    if (name === 'report') showNote();
+    if (name === 'chat') {
+      if (!frame) { frame = mk('iframe'); frame.title = 'Chats'; frame.src = chatURL(hash); cp.appendChild(frame); }
+      else if (hash) { try { frame.contentWindow.location.replace(chatURL(hash)); frame.contentWindow.location.reload(); } catch (e) { frame.src = chatURL(hash); } }
+    }
+    drawer.classList.add('open'); document.body.classList.add('drawer-open');
+  }
+  function close() { drawer.classList.remove('open'); document.body.classList.remove('drawer-open'); current = ''; }
+  bClose.onclick = close;
+  bWide.onclick = () => { const w = drawer.classList.toggle('wide'); document.body.classList.toggle('drawer-wide', w); bWide.textContent = w ? '⇔ Narrower' : '⇔ Wider'; };
+  bFull.onclick = () => { let h = ''; try { h = frame && frame.contentWindow.location.hash || ''; } catch (e) {} location.href = chatURL(h); };
+  window.openAdminDrawer = open; window.closeAdminDrawer = close;
+
+  // header buttons
+  const bar = document.querySelector('header > div');
+  const btn = (name, label) => { const b = mk('button', 'hbtn', label); b.type = 'button'; b.onclick = () => (current === name ? close() : open(name)); return b; };
+  const chats = bar && bar.querySelector('a[href="chat.html"]');
+  if (bar) {
+    const anchor = bar.firstChild;
+    bar.insertBefore(btn('bulk', '📥 Bulk add'), anchor);
+    bar.insertBefore(btn('report', '📋 Report'), anchor);
+  }
+  if (chats) chats.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); current === 'chat' ? close() : open('chat'); });
+  // “Add / edit in Chats → Student info” opens in the drawer too
+  const kf = document.getElementById('keyInfoFiles');
+  if (kf) kf.addEventListener('click', e => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); open('chat', new URL(kf.href, location.href).hash); });
+})();
 </script>
 <script src="school-graph.js"></script>
 <script src="push-setup.js"></script>
