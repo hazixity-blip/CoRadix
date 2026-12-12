@@ -1751,7 +1751,7 @@ document.getElementById('bkFile').onchange = async ev => {
     const j = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
     const list = Array.isArray(j) ? j : Array.isArray(j.items) ? j.items : null;
     if (!list) throw new Error('Expected a list, or {"items": [...]}.');
-    bkAddRows(list.filter(x => x && typeof x === 'object'));
+    bkAddRows(list.filter(x => x && typeof x === 'object' && !x._example));
   } catch (e) { const el = document.getElementById('bkStatus_msg'); el.textContent = 'Could not read that file: ' + e.message; el.className = 'status-msg status-err'; el.style.display = 'block'; }
 };
 document.getElementById('bkPasteBtn').onclick = () => {
